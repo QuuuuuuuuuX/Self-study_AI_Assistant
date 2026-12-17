@@ -1,11 +1,5 @@
 # Self-Learning Space · Local-first AI Study Assistant
 
-<p align="center">
-  <a href="https://hub.xerj.org/contributors/QuuuuuuuuuX">
-    <img src="https://img.shields.io/badge/XERJ_Corpus_Hub-contributor-7c3aed?style=for-the-badge" alt="XERJ Corpus Hub contributor" height="36">
-  </a>
-</p>
-
 [中文](README.md) | **English**
 
 A fully **local-first** study workspace: organize your PDF/Word course materials by course, then ask questions answered **strictly from your own materials** — with page-level citations, and an explicit "not found" instead of a guess. Also includes in-reader annotation, per-page AI notes, and quiz generation.
@@ -142,6 +136,16 @@ launcher.py      pywebview desktop shell
 - Chunking is fixed-size sliding window; may cut sentences (no semantic boundary detection)
 - No reranking stage — `top_k` takes the top N directly
 - Answer quality depends on retrieval hit rate and the configured model
+- **Assembly training only opens for course codes `CSI101` / `CPT101`.** The question bank
+  is hard-coded in `backend/asm_tasks.py` + `backend/asm_extra.py` (17 fill-in-the-blank
+  tasks, 73 blanks) and graded by exact string comparison — no API key, no materials,
+  no network needed. The whitelist lives in two places and both must be edited together:
+  `ASM_COURSE_CODES` in `backend/routers/asm.py` and `ASM_CODES` in
+  `frontend/views-asm.js`. Outside the whitelist the entry button is hidden entirely
+  (the API returns `{"supported": false, "tasks": []}`), so other courses will not see
+  the feature at all. The bank targets the CSI101 syllabus (MSVC inline `_asm`, 32-bit
+  x86, instruction set limited to Lab01–04); other architectures need their own tasks
+  written in the same structure.
 
 ## Data & privacy
 
@@ -156,14 +160,6 @@ launcher.py      pywebview desktop shell
 | macOS | ✓ primary development platform |
 | Windows | ✓ `start.bat` for browser mode; desktop mode needs WebView2 (preinstalled on Win11) |
 | Linux | ✓ requires `webkit2gtk` for desktop mode |
-
-## Corpus Hub inclusion
-
-Commit `1072c514` of this repository (2026-10-26, "Fix parallel-ingestion SQLite lock, add missing python-docx, bulk import tools") was selected for the [XERJ Corpus Hub](https://hub.xerj.org/contributors/QuuuuuuuuuX) — a public library of open-source implementations that AI coding agents retrieve from before writing code.
-
-- Scope: 4 files / 198 lines of that commit, distributed under MIT with attribution and the repository link kept intact
-- Pinned to that single commit; later commits are not synced automatically
-- This repository is a derivative of [Terrence20070515/Self-study_AI_Assistant](https://github.com/Terrence20070515/Self-study_AI_Assistant) (MIT); original authorship is recorded in [ATTRIBUTION.md](ATTRIBUTION.md)
 
 ## License
 

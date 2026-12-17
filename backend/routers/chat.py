@@ -16,7 +16,8 @@ async def api_chat(cid: str, body: dict):
     course_or_404(cid)
     question = (body.get("question") or "").strip()
     mode = body.get("mode", "ask")
-    # 「允许外部资料」开关：开启后检索范围扩到全部课程，且允许模型用自有知识补充
+    # 「允许外部资料」开关：开启后额外做联网检索（网页结果作为第二路上下文）。
+    # 注意：它**不再**等于跨课程检索 —— 跨课程会把别的课的页码混进出处里。
     allow_external = bool(body.get("allow_external"))
     if mode == "ask" and not question:
         raise HTTPException(400, "问题不能为空")
@@ -39,8 +40,9 @@ def api_quiz(cid: str, body: dict):
     except (TypeError, ValueError):
         num = 5
     kind = body.get("kind", "choice")
+    difficulty = body.get("difficulty", "standard")   # basic / standard / challenge
     try:
-        r = core.generate_quiz(cid, material_ids, num=num, kind=kind)
+        r = core.generate_quiz(cid, material_ids, num=num, kind=kind, difficulty=difficulty)
     except ValueError as e:
         raise HTTPException(400, str(e))
     except RuntimeError as e:  # 未配置 API Key 等
@@ -102,7 +104,8 @@ def api_quiz_full(cid: str, body: dict):
 
         try:
             res = core.generate_quiz_full(cid, material_ids, kind=kind,
-                                          on_progress=on_progress, max_batches=limit)
+                                          on_progress=on_progress, max_batches=limit,
+                                          difficulty=body.get("difficulty", "standard"))
             left = max(0, res["pending_units"] - res["added"])
             state.update(
                 status="ok", added=res["added"], pending_left=left,
@@ -149,10 +152,18 @@ def api_attempt(qid: int, body: dict):
     q = store.get_quiz_question(qid)
     if not q:
         raise HTTPException(404, "题目不存在")
-    if not (q.get("options") or []):
-        raise HTTPException(400, "该题不是选择题，暂不支持自动判分")
-    pick = str(body.get("answer") or "").strip()
-    correct = _judge(q, pick)
+    opts = q.get("options") or []
+    if not opts:
+        # 简答题没法自动判分 → 让用户自评。但**必须记录**：
+        # 之前这里直接 400，导致刷简答题对覆盖率、薄弱点、错题重练都没有任何贡献。
+        self_ok = body.get("self")
+        if self_ok is None:
+            raise HTTPException(400, "简答题请用 self=true/false 表示自评结果")
+        correct = bool(self_ok)
+        pick = "self:correct" if correct else "self:wrong"
+    else:
+        pick = str(body.get("answer") or "").strip()
+        correct = _judge(q, pick)
     store.record_attempt(qid, pick, correct)
     st = store.quiz_stats(q["course_id"])
     return {
@@ -174,3 +185,46 @@ def api_wrong(cid: str):
 def api_quiz_stats(cid: str):
     course_or_404(cid)
     return store.quiz_stats(cid)
+
+
+@router.get("/api/courses/{cid}/quiz/pending")
+def api_quiz_pending(cid: str):
+    """没做完的题：按出题批次归档。中途退出 / 切走课程后仍能整批捞回来接着做。"""
+    course_or_404(cid)
+    return store.list_pending_batches(cid)
+
+
+@router.get("/api/wrongbook")
+def api_wrongbook():
+    """错题本：**跨课程**汇总，按「课程 → 资料」分组。
+
+    和上面的单课 `/quiz/wrong` 的区别：那个是给「出题流程里的一轮重练」用的，
+    答完就散；这个是长期清单，能看到错题集中在哪份资料的哪几页。
+    """
+    groups = store.list_wrong_all()
+    return {"total": sum(g["count"] for g in groups), "groups": groups}
+
+
+@router.get("/api/weak-points")
+def api_weak_points(limit: int = 8):
+    """薄弱点排行：按资料的正确率（错题本只有分子，没有分母）。
+
+    并进错题本顶部，不单开页面 —— 两者数据同源，分开要来回切。
+    """
+    return store.weak_points(limit=max(1, min(int(limit or 8), 30)))
+
+
+@router.get("/api/focus/summary")
+def api_focus_summary(days: int = 7):
+    """专注量：今日 + 近 N 天按课程拆分（番茄钟绑定课程后的产出）。"""
+    return store.focus_summary(days=max(1, min(int(days or 7), 90)))
+
+
+@router.post("/api/focus")
+def api_add_focus(body: dict):
+    """记一次完整走完的番茄。前端只在计时归零时调 —— 中途重置不入库。"""
+    return store.add_focus_session(
+        str(body.get("course_id") or ""),
+        int(body.get("minutes") or 0),
+        str(body.get("kind") or "focus"),
+    )

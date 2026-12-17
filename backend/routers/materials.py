@@ -5,7 +5,7 @@ import threading
 import zipfile
 
 from fastapi import APIRouter, File, HTTPException, UploadFile
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import FileResponse, Response, StreamingResponse
 
 from .. import core, store
 from ..config import material_file_path
@@ -19,7 +19,39 @@ def api_material_pdf(mid: str):
     if not mat or mat["deleted"]:
         raise HTTPException(404, "资料不存在")
     ext = (mat.get("ext") or "pdf").lower()
+    if ext == "docx":
+        # Word 有转换版就按 PDF 返回 —— 阅读器、圈画、逐页注释全走同一条链路；
+        # 没有转换版就 404，前端会自动退回 HTML 阅读器
+        conv = material_file_path(mid, "pdf")
+        if os.path.exists(conv):
+            return FileResponse(conv)
+        raise HTTPException(404, "该 Word 文档没有 PDF 版本（安装 LibreOffice 后重新导入即可）")
     return FileResponse(material_file_path(mid, ext), filename=mat["orig_name"])
+
+
+@router.get("/api/materials/{mid}/block-notes")
+def api_get_block_notes(mid: str):
+    """Word 文档的段落批注：{块序号: 内容}。块序号 = docx-html 里顶层元素的顺序。"""
+    mat = store.get_material(mid)
+    if not mat or mat["deleted"]:
+        raise HTTPException(404, "资料不存在")
+    return {"notes": {str(k): v for k, v in store.get_block_notes(mid).items()}}
+
+
+@router.post("/api/materials/{mid}/block-notes")
+def api_set_block_note(mid: str, body: dict):
+    """写 / 改 / 清空某一段的批注（content 为空即删除）。"""
+    mat = store.get_material(mid)
+    if not mat or mat["deleted"]:
+        raise HTTPException(404, "资料不存在")
+    try:
+        idx = int(body.get("block"))
+    except (TypeError, ValueError):
+        raise HTTPException(400, "block 必须是整数")
+    if idx < 0 or idx > 100000:
+        raise HTTPException(400, "block 超出合理范围")
+    store.set_block_note(mid, idx, str(body.get("content") or "")[:4000])
+    return {"ok": True}
 
 
 @router.get("/api/materials/{mid}/docx-html")
@@ -46,6 +78,36 @@ def api_update_material(mid: str, body: dict):
     return {"ok": True}
 
 
+@router.post("/api/materials/batch-tag")
+def api_batch_tag(body: dict):
+    """批量改标签：编辑模式下勾选多份，一次设成同一个标签。
+
+    tag 传空串表示「清空」—— 会同时解锁，让「AI 整理」下次能重新判断。
+    前端只在你手动点的时候调，不做任何自动归类。
+    """
+    tag = str(body.get("tag") or "")
+    if tag and tag not in TAGS:
+        raise HTTPException(400, "无效的标签")
+    ids = body.get("ids") or []
+    if not isinstance(ids, list) or not ids:
+        raise HTTPException(400, "没有选中资料")
+    n = store.set_material_tags(ids, tag)
+    return {"ok": True, "updated": n, "tag": tag}
+
+
+@router.post("/api/materials/{mid}/reparse")
+def api_reparse(mid: str):
+    """重新解析一份资料（卡在「解析中」或想补向量时用）。
+
+    解析会先删旧分块再写新的，重复调用是安全的。
+    """
+    m = store.get_material(mid)
+    if not m or m.get("deleted"):
+        raise HTTPException(404, "资料不存在")
+    core.process_material_async(mid)
+    return {"ok": True, "id": mid}
+
+
 @router.get("/api/materials/{mid}/download")
 def api_download_material(mid: str):
     mat = store.get_material(mid)
@@ -56,6 +118,38 @@ def api_download_material(mid: str):
         material_file_path(mid, ext), filename=mat["orig_name"],
         media_type="application/octet-stream",
     )
+
+
+@router.get("/api/materials/{mid}/page-image")
+def api_page_image(mid: str, page: int, width: int = 900):
+    """把某一页渲染成 PNG —— 题目/回答引用课件里的图时，让用户直接对照原页。
+
+    文字提取拿不到图，而课件里大量内容是「图文一体」的（ER 图、查询执行计划、
+    界面截图）。只把文字给出去，题目就会变成「如下图」但没有图。
+    """
+    mat = store.get_material(mid)
+    if not mat or mat["deleted"]:
+        raise HTTPException(404, "资料不存在")
+    ext = (mat.get("ext") or "pdf").lower()
+    if ext == "docx":
+        # Word 走转换后的 PDF；还没转就明确告诉用户原因
+        src = material_file_path(mid, "pdf")
+        if not os.path.exists(src):
+            raise HTTPException(400, "该 Word 文档没有 PDF 版本（安装 LibreOffice 后重新导入即可）")
+    elif ext == "pdf":
+        src = material_file_path(mid, "pdf")
+    else:
+        raise HTTPException(400, "只有 PDF / Word 能渲染页面图")
+    if page < 1:
+        raise HTTPException(400, "页码至少为 1")
+    width = max(300, min(1600, width))
+    try:
+        png = core.render_page_png(src, page, width)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    # 同一页图不会变，让浏览器缓存一天，省得每次翻题都重新渲染
+    return Response(content=png, media_type="image/png",
+                    headers={"Cache-Control": "private, max-age=86400"})
 
 
 @router.post("/api/materials/export")
@@ -191,9 +285,23 @@ def api_all_materials(q: str = "", tag: str = ""):
 
 def _ingest_file_bytes(course_id: str, filename: str, raw: bytes) -> str:
     ext = filename.lower().rsplit(".", 1)[-1]
+    # 旧版 .doc 是二进制格式，python-docx / mammoth 都读不了 —— 入库前先转成 .docx。
+    # 转换用系统自带 textutil（macOS），转完这份资料和普通 docx 完全一样，
+    # 解析、HTML 阅读器、逐页注释都不用另写一套。
+    if ext == "doc":
+        converted = core.doc_bytes_to_docx(raw)
+        if not converted:
+            raise HTTPException(400, f"{filename}：旧版 .doc 转换失败，"
+                                     "请用 Word 另存为 .docx 再上传")
+        raw, ext = converted, "docx"
     mid = store.add_material(course_id, filename, core.guess_tag(filename), len(raw), ext)
     with open(material_file_path(mid, ext), "wb") as f:
         f.write(raw)
+    # Word 顺手转一份 PDF：装了 LibreOffice 才有，转到就是真分页，
+    # 阅读器 / 圈画 / 逐页注释 / 页图全部复用 PDF 那条链路；
+    # 没装工具就静默跳过，前端会退回 HTML 阅读器。
+    if ext == "docx":
+        core.convert_docx_to_pdf(material_file_path(mid, "docx"))
     core.process_material_async(mid)
     return mid
 
@@ -422,3 +530,27 @@ def api_move_material(mid: str, body: dict):
         raise HTTPException(404, "目标课程不存在")
     store.move_material(mid, target)
     return {"ok": True}
+
+
+@router.get("/api/search/content")
+def api_search_content(q: str = "", mode: str = "word", limit: int = 40):
+    """全库内容搜索。
+
+    mode=word     词面匹配，毫秒级、零成本，输入时就调
+    mode=semantic 语义检索，一次 embedding（本机模型，不走 API），按回车才调
+
+    词面搜不到时前端会把提示换成「按 Enter 试语义」；
+    语义模式不返回 `terms`（没法高亮），改返回相关度分。
+    """
+    q = (q or "").strip()
+    if len(q) < 2:
+        return {"mode": mode, "hits": [], "partial": False, "scanned": 0}
+    limit = max(1, min(int(limit or 40), 100))
+
+    if mode == "semantic":
+        hits = core.search_content_semantic(q, limit=limit)
+        return {"mode": "semantic", "hits": hits, "partial": False, "scanned": len(hits)}
+
+    res = store.search_content_word(q, limit=limit)
+    res["mode"] = "word"
+    return res

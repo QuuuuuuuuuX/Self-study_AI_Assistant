@@ -85,9 +85,15 @@ const materialState = {
   list: [], tag: "", search: "",
   busy: false, editMode: false, selected: new Set(),
 };
-const quizState = { scopeTag: "", selected: new Set(), session: null };
+// 出题页独立于课程页，所以自带课程上下文与资料列表
+const quizState = {
+  courseId: null, materials: [], scopeTag: "", selected: new Set(), session: null,
+};
 const libraryState = {
   selected: new Set(), tag: "", search: "", editMode: false,
+  // 内容命中（正文搜索）和文件名过滤是两条独立查询，互不覆盖：
+  // 搜「死锁」时文件名里可能一个都没有，但正文命中十几处，那才是想找的。
+  contentHits: [], contentMode: "", contentPartial: false, contentSeq: 0,
 };
 
 // ---------- 基础工具 ----------
@@ -222,6 +228,8 @@ document.querySelectorAll("[data-close]").forEach(b =>
 const VIEW_SELECTORS = {
   home: "#home-view", course: "#course-view", recycle: "#recycle-view",
   grade: "#grade-view", todo: "#todo-view", library: "#library-view", import: "#import-view",
+  quiz: "#quiz-view", wrong: "#wrong-view",
+  map: "#map-view", cheat: "#cheat-view", sqltrain: "#sqltrain-view",
 };
 
 function showView(name) {
@@ -239,6 +247,21 @@ function showView(name) {
     const home = document.querySelector("#home-view");
     if (home) home.classList.remove("hidden");
   }
+  // 换视图回到顶部：否则从长列表切过去会停在半中间
+  const main = document.querySelector(".main");
+  if (main) main.scrollTop = 0;
+}
+
+// ---------- 一键回到页面最上面 ----------
+// 题目/对话长了往上滑很费劲，做成悬浮按钮：滚过 240px 才淡入。
+// 滚动容器是 .main（body 不滚），所以监听它而不是 window。
+const mainScroller = document.querySelector(".main");
+const toTopBtn = document.querySelector("#btn-back-top");
+if (mainScroller && toTopBtn) {
+  const syncToTop = () => toTopBtn.classList.toggle("show", mainScroller.scrollTop > 240);
+  mainScroller.addEventListener("scroll", syncToTop, { passive: true });
+  toTopBtn.onclick = () => mainScroller.scrollTo({ top: 0, behavior: "smooth" });
+  syncToTop();
 }
 
 // ---------- 流式问答：聊天面板 / 沉浸模式共用 ----------
@@ -480,6 +503,11 @@ function updateExportBtn() {
   del.classList.toggle("hidden", !(materialState.editMode || isUnfiled));
   del.disabled = n === 0;
   del.textContent = n ? `删除（${n}）` : "删除";
+  // 改标签跟编辑模式走（未分类里不给，那里本来就要靠 AI 猜课程）
+  const tg = $("#btn-batch-tag");
+  tg.classList.toggle("hidden", !materialState.editMode || isUnfiled);
+  tg.disabled = n === 0;
+  tg.textContent = n ? `改标签（${n}）` : "改标签";
 }
 
 // 编辑模式开关：点「编辑」后才出现勾选框、导出/删除按钮
@@ -539,6 +567,48 @@ function openBulkMoveModal() {
   openModal("#modal-move");
 }
 $("#btn-move-selected").onclick = openBulkMoveModal;
+
+// 批量改标签：课程内和资料总库共用同一个弹窗，只是选中的集合不同
+function openTagModal(ids, onDone) {
+  if (!ids.length) return toast("请先勾选要改标签的资料");
+  $("#tag-target").textContent = `已选 ${ids.length} 份资料`;
+  const box = $("#tag-choice-list");
+  box.innerHTML = "";
+
+  const apply = async (tag) => {
+    try {
+      await api("/api/materials/batch-tag", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids, tag }),
+      });
+    } catch (err) {
+      toast(`改标签失败：${err.message}`);
+      return;
+    }
+    closeModal("#modal-tag");
+    toast(tag ? `${ids.length} 份资料改为「${tag}」` : `${ids.length} 份资料的标签已清空`);
+    if (onDone) await onDone();
+  };
+
+  for (const t of TAGS) {
+    const btn = document.createElement("button");
+    btn.className = "btn btn-ghost";
+    btn.textContent = t;
+    btn.onclick = () => apply(t);
+    box.appendChild(btn);
+  }
+  const clear = document.createElement("button");
+  clear.className = "btn btn-ghost";
+  clear.textContent = "清空标签";
+  clear.onclick = () => apply("");
+  box.appendChild(clear);
+  openModal("#modal-tag");
+}
+
+$("#btn-batch-tag").onclick = () => openTagModal(
+  [...materialState.selected],
+  async () => { materialState.selected.clear(); await loadMaterials(); },
+);
 
 $("#sel-all").addEventListener("change", (e) => {
   const list = materialState.list.filter(m => !materialState.tag || m.tag === materialState.tag);
@@ -638,6 +708,51 @@ document.addEventListener("keydown", (e) => {
       }
     } catch (err) { reportError("键盘处理", err); }
   }
+});
+
+// ---------- 快捷键面板（按 ? 打开）----------
+// 面板本身只是"告诉用户有哪些键"，键位定义分散在各个视图里，
+// 所以这里维护一份给人看的清单；改了键位记得同步。
+const KEY_HELP = [
+  ["← / →", "阅读器：上一页 / 下一页"],
+  ["PageUp / PageDown", "阅读器：同上"],
+  ["Esc", "关闭阅读器 / 关闭这个面板"],
+  ["Enter", "汇编填空：跳到下一个空（最后一空 = 提交）"],
+  ["?", "打开 / 关闭这个面板"],
+];
+
+function toggleKeyHelp() {
+  const cur = document.getElementById("key-help");
+  if (cur) { cur.remove(); return; }
+  const box = document.createElement("div");
+  box.id = "key-help";
+  box.className = "key-help";
+  box.innerHTML =
+    `<div class="key-help-card">`
+    + `<div class="key-help-head"><b>快捷键</b><span>按 ? 或 Esc 关闭</span></div>`
+    + `<dl>${KEY_HELP.map(([k, d]) =>
+        `<dt><kbd>${k}</kbd></dt><dd>${d}</dd>`).join("")}</dl>`
+    + `</div>`;
+  // 点遮罩关闭；点内容不关
+  box.onclick = (e) => { if (e.target === box) box.remove(); };
+  document.body.appendChild(box);
+}
+
+// 「从引用跳去阅读器」后的返回目标：存的是一条消息元素，
+// 阅读器里点「回到刚才的对话」就滚回它。声明在 core.js，阅读器和问答都用得到。
+let citeReturnTarget = null;
+
+onGlobalKey(({ key, typing }) => {
+  if (key === "?") {
+    if (typing) return false;          // 输入框里打问号不该弹面板
+    toggleKeyHelp();
+    return true;
+  }
+  if (key === "Escape" && document.getElementById("key-help")) {
+    toggleKeyHelp();
+    return true;
+  }
+  return false;
 });
 
 // ---------- 阅读进度：翻页即记，防抖上报 ----------
@@ -863,6 +978,7 @@ const INK = {
   tool: "pen",
   colors: { pen: INK_PEN_COLORS[0], highlight: INK_HL_COLORS[0] },
   strokes: [], stack: [], live: null, timer: null, dirty: false,
+  erasing: false, eraseLast: null, eraseDirty: false,   // 橡皮：按住拖动连续擦
   tbEditing: null,   // 正在编辑（刚建）的文本框：渲染时要特例保留，即使它还是空的
 };
 
@@ -874,7 +990,11 @@ function syncInkBars() {
     bar.querySelectorAll("[data-tool]").forEach(b =>
       b.classList.toggle("active", b.dataset.tool === INK.tool));
   });
-  if (INK.stage) INK.stage.classList.toggle("is-pointer", INK.tool === "pointer");
+  document.querySelectorAll(".ink-stage").forEach(st => {
+    st.classList.toggle("is-pointer", INK.tool === "pointer");
+    st.classList.toggle("is-eraser", INK.tool === "eraser");
+  });
+  if (INK.tool !== "eraser") inkEraseGhost(null);
 }
 
 function inkRefreshColors() {
@@ -916,9 +1036,6 @@ function pollNotesUntilDone(mid) {
   _notePollTimer = setInterval(async () => {
     try {
       const st = await api(`/api/materials/${mid}/notes`);
-      // 列表是缓存数据，只重绘不会更新徽标 —— 先把本次的注释页数写回去
-      const row = materialState.list.find(x => x.id === mid);
-      if (row) row.notes_count = (st.notes || []).length;
       renderMaterials();
       if (!st.status || !st.status.running) {
         clearInterval(_notePollTimer);
@@ -960,12 +1077,18 @@ function inkAttach(stageSel, mid, statusEl, getPage) {
   INK.statusEl = statusEl || null;
   INK.getPage = getPage || null;
   if (!INK.stage) return Promise.resolve();
+  document.querySelectorAll(".ink-stage .ink-eraser-ghost").forEach(g => g.remove());
   if (!INK.stage.dataset.inkReady) {
     INK.stage.dataset.inkReady = "1";
     INK.stage.addEventListener("pointerdown", guard("开始圈画", inkDown));
     INK.stage.addEventListener("pointermove", guard("圈画中", inkMove));
     INK.stage.addEventListener("pointerup", guard("结束圈画", inkUp));
     INK.stage.addEventListener("pointercancel", guard("结束圈画", inkUp));
+    // 悬停就跟着走：橡皮模式下用户得先看清「多大一块、在哪」
+    INK.stage.addEventListener("pointermove", (e) => {
+      if (INK.tool === "eraser" && !INK.erasing) inkEraseGhost(e.clientX, e.clientY);
+    });
+    INK.stage.addEventListener("pointerleave", () => inkEraseGhost(null));
   }
   return Promise.resolve();
 }
@@ -1038,14 +1161,14 @@ function _segDist(p, a, b) {
   return Math.hypot(p[0] - (a[0] + t * vx), p[1] - (a[1] + t * vy));
 }
 
-function inkHitIndex(nx, ny) {
+function inkHitIndex(nx, ny, radiusPx = null) {
   const cv = inkCanvas();
   const w = cv.clientWidth, h = cv.clientHeight;
   const p = [nx * w, ny * h];
   for (let i = INK.strokes.length - 1; i >= 0; i--) {
     const s = INK.strokes[i];
     const sw = Math.max(1, (s.w || INK_WIDTH[s.tool] || 0.0026) * w);
-    const r = sw / 2 + 5;
+    const r = radiusPx != null ? radiusPx : sw / 2 + 5;
     const pts = s.pts.map(q => [q[0] * w, q[1] * h]);
     if (pts.length === 1) {
       if (Math.hypot(p[0] - pts[0][0], p[1] - pts[0][1]) <= r) return i;
@@ -1056,6 +1179,33 @@ function inkHitIndex(nx, ny) {
     }
   }
   return -1;
+}
+
+// ---------- 橡皮擦 ----------
+// 接触半径 9px：比指针略大一圈，但不是一大块 —— 擦得准，也不用对得死。
+const INK_ERASE_R = 9;
+
+/* 跟着指针走的橡皮形状。没按下也要显示，否则用户不知道「多大一块」。 */
+function inkEraseGhost(clientX, clientY) {
+  if (!INK.stage) return;
+  let g = INK.stage.querySelector(".ink-eraser-ghost");
+  if (clientX == null) { if (g) g.classList.add("hidden"); return; }
+  if (!g) {
+    g = document.createElement("div");
+    g.className = "ink-eraser-ghost";
+    INK.stage.appendChild(g);
+  }
+  const r = INK.stage.getBoundingClientRect();
+  g.style.transform =
+    `translate(${clientX - r.left}px, ${clientY - r.top}px) translate(-50%, -50%) rotate(-18deg)`;
+  g.classList.remove("hidden");
+}
+
+function inkEraseAt(nx, ny) {
+  const i = inkHitIndex(nx, ny, INK_ERASE_R);
+  if (i < 0) return false;
+  INK.strokes.splice(i, 1);
+  return true;
 }
 
 // ---------- 选择模式：交回浏览器原生选择 ----------
@@ -1299,9 +1449,13 @@ function inkDown(e) {
   if (x < 0 || y < 0 || x > 1 || y > 1) return;
   inkSnapshot();
   if (INK.tool === "eraser") {
-    const i = inkHitIndex(x, y);
-    if (i >= 0) { INK.strokes.splice(i, 1); inkRedraw(); inkTouch(); }
-    else INK.stack.pop();                      // 没擦到东西就不留撤销点
+    // 一次拖动 = 一个撤销点：中途擦掉的都算同一步
+    INK.erasing = true;
+    INK.eraseDirty = false;
+    INK.eraseLast = [x, y];
+    if (INK.stage.setPointerCapture) { try { INK.stage.setPointerCapture(e.pointerId); } catch (_) {} }
+    inkEraseGhost(e.clientX, e.clientY);
+    if (inkEraseAt(x, y)) { INK.eraseDirty = true; inkRedraw(); }
     return;
   }
   INK.live = {
@@ -1316,6 +1470,23 @@ function inkDown(e) {
 }
 
 function inkMove(e) {
+  if (INK.erasing) {
+    e.preventDefault();
+    const [x, y] = inkPos(e);
+    inkEraseGhost(e.clientX, e.clientY);
+    const [lx, ly] = INK.eraseLast || [x, y];
+    const w = inkCanvas().clientWidth || 1, h = inkCanvas().clientHeight || 1;
+    const px = Math.hypot((x - lx) * w, (y - ly) * h);
+    const steps = Math.max(1, Math.ceil(px / 4));   // 两帧之间可能跨过整条笔迹
+    let hit = false;
+    for (let k = 1; k <= steps; k++) {
+      const t = k / steps;
+      if (inkEraseAt(lx + (x - lx) * t, ly + (y - ly) * t)) hit = true;
+    }
+    INK.eraseLast = [x, y];
+    if (hit) { INK.eraseDirty = true; inkRedraw(); }
+    return;
+  }
   if (!INK.live) return;
   e.preventDefault();
   const [x, y] = inkPos(e);
@@ -1327,6 +1498,14 @@ function inkMove(e) {
 }
 
 function inkUp() {
+  if (INK.erasing) {
+    INK.erasing = false;
+    INK.eraseLast = null;
+    if (!INK.eraseDirty) INK.stack.pop();       // 一下没擦到，别留空撤销点
+    else inkTouch();
+    INK.eraseDirty = false;
+    return;
+  }
   if (!INK.live) return;
   const pts = INK.live.pts;
   let moved = 0;

@@ -45,3 +45,28 @@ keeps the old `views-tools.js` and the fix appears not to work.
 
 Verified on a 28-page PDF: generated page 3 → response carried `{page: 3, content: …}`,
 and `GET /notes` listed page 3 immediately, no reload.
+
+## 2026-11-23 (macOS install)
+- Installed on the MacBook Pro: `.venv` with **Python 3.12.16** (via `uv`), all of `requirements.txt`.
+- `backend/core.py`: `get_embedder()` now honours a **local model directory**
+  (`STUDY_EMBED_MODEL_DIR`, default `data/models/multilingual-minilm/`). When
+  `model_optimized.onnx` is present, fastembed gets `specific_model_path` and never
+  touches the network or `TMPDIR` (the old default cache lived in the temp dir, which
+  the agent runtime wipes). Verified: re-embedding a stored chunk reproduces its DB
+  vector with cosine **1.0** (same 384-d space, no re-encoding needed).
+- `run.sh`: `APP_DIR` is now derived from the script location instead of the hard-coded
+  `/mnt/a/Robin/...` path.
+- Added macOS launcher `~/Applications/自主学习.app` (no Desktop shortcut, by request) that runs
+  `launcher.py` in the repo venv; server stays on `127.0.0.1:8765`.
+- Note on model download: `hf-mirror.com` gives ~100 KB/s per connection and 429s on
+  bursts; 8–16 parallel `Range` requests reached ~600 KB/s (235 MB in ~13 min).
+
+
+## 2026-12-17 (upstream update for AI Industrial AI coursework)
+- Updated the installed source from upstream `Terrence20070515/Self-study_AI_Assistant` at `b93ac8f739b181a0b52e5538a98a95e559b39092`.
+- Added upstream knowledge maps, wrong-answer review, SQL practice, web-assisted retrieval, and course/grade improvements. Kept SQL practice; removed the assembly-training entry and route because it is outside the current course set.
+- Kept Chinese-only AI page notes; retained the local multilingual embedding model path and the macOS launcher configuration.
+- Preserved `data/`, `.venv/`, the SQLite learning database, and local model files. Source backup: `/Users/haiyue/Documents/Codex/2026-12-17/github-app/work/self-study-backup/`.
+- Installed the added requirements and launched `~/Applications/自主学习.app`; `/api/health` returned `{"ok":true}`.
+
+- 2026-12-17 follow-up: removed the deleted `asm` screen from the frontend view registry; restarted the app and confirmed `/api/health` returns `{"ok":true}`.

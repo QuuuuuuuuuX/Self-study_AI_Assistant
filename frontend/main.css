@@ -7,6 +7,7 @@
   --text-2: #8a8a83;
   --accent: #4a6b8a;
   --accent-weak: #eef2f6;
+  --on-accent: #ffffff;      /* accent 底色上的文字：深色主题里 accent 变浅，字要转深 */
   --danger: #a85b5b;
   --viewer-bg: #ececea;      /* 阅读器 / 沉浸模式的底色 */
   --warn-bg: #f6efe9;
@@ -15,6 +16,14 @@
   --radius: 10px;
   --ok: #4a7c59;             /* 答对 */
   --ok-weak: #e9f1ec;
+  /* 代码 / 表格 / 跨课标记：必须走变量，否则夜间模式下浅底浅字看不见 */
+  --code-bg: #f2f3f5;
+  --pre-bg: #f6f7f9;
+  --table-head: #f6f7f9;
+  --table-zebra: #fafbfc;
+  --warn-strong: #a15c00;
+  --warn-surface: #fffaf0;
+  --warn-border: #e8c48a;
 }
 
 /* 深色主题：由 JS 按时间自动切换（19:00–07:00） */
@@ -26,6 +35,7 @@ body.theme-dark {
   --text-2: #9b9b93;
   --accent: #86a9c9;
   --accent-weak: #2a3138;
+  --on-accent: #16232c;
   --danger: #cf8f8f;
   --viewer-bg: #121211;
   --warn-bg: #34302a;
@@ -33,6 +43,14 @@ body.theme-dark {
   --danger-weak: #3a2b2b;
   --ok: #8fbf9f;
   --ok-weak: #26302a;
+  /* 夜间：代码块/表格要比气泡底色略深一点才看得出层次，文字保持浅色 */
+  --code-bg: #2f2f2c;
+  --pre-bg: #262624;
+  --table-head: #2b2b29;
+  --table-zebra: #202020;
+  --warn-strong: #d9a860;
+  --warn-surface: #33291c;
+  --warn-border: #5a4a32;
   color-scheme: dark;
 }
 * { box-sizing: border-box; margin: 0; }
@@ -101,7 +119,7 @@ body {
   cursor: pointer; font-size: 13px; background: transparent; color: var(--text);
 }
 .btn:disabled { opacity: .5; cursor: default; }
-.btn-primary { background: var(--accent); color: #fff; }
+.btn-primary { background: var(--accent); color: var(--on-accent); }
 .btn-primary:hover:not(:disabled) { filter: brightness(1.08); }
 .btn-outline { border-color: var(--accent); color: var(--accent); }
 .btn-outline:hover { background: var(--accent-weak); }
@@ -117,14 +135,32 @@ label.btn { display: inline-flex; align-items: center; }
 }
 .input:focus { outline: none; border-color: var(--accent); }
 .input-sm { padding: 5px 10px; font-size: 12px; width: 180px; }
+/* 出题页的课程选择：.input 默认 width:100%，放在 flex 操作区里会撑满 */
+.quiz-course-pick { width: 280px; }
 
 /* 主区 */
 .main { flex: 1; overflow-y: auto; padding: 24px 28px; }
+/* 「返回最上层」悬浮按钮：滚过一屏才淡入，点一下平滑回顶。
+   固定定位，不占版面，也不影响任何视图的滚动高度 */
+.to-top {
+  position: fixed; right: 30px; bottom: 24px; z-index: 30;
+  padding: 9px 15px; border-radius: 999px; cursor: pointer;
+  font-size: 12.5px; color: var(--text); white-space: nowrap;
+  background: var(--surface); border: 1px solid var(--border);
+  box-shadow: 0 3px 12px rgba(0, 0, 0, .14);
+  opacity: 0; transform: translateY(6px); pointer-events: none;
+  transition: opacity .18s ease, transform .18s ease, border-color .18s ease;
+}
+.to-top.show { opacity: 1; transform: none; pointer-events: auto; }
+.to-top:hover { border-color: var(--accent); color: var(--accent); }
 
 .course-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 18px; }
 .course-header h1 { font-size: 20px; font-weight: 700; }
 .course-sub { color: var(--text-2); font-size: 12px; margin-top: 4px; }
-.course-actions { display: flex; gap: 8px; }
+/* 页头右上角的动作区：返回永远在最右、永远顶端对齐。
+   AI 出题那页有个下拉框（35px），不设 align-items 会被 stretch 拉成 35px，
+   和其他页面的 34px 差 1px —— 用户不一定看得出来，但没必要留着。 */
+.course-actions { display: flex; gap: 8px; align-items: center; }
 
 /* 面板 */
 .panel {
@@ -165,18 +201,64 @@ label.btn { display: inline-flex; align-items: center; }
 
 /* 聊天 */
 .panel-chat { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+/* 问答面板底部的两个快捷方式：出题 / 清空对话。
+   只在这里出现（抬头栏是整门课共用的，放上去资料库/HanBook 也会显示）。
+   放在输入框下方，把顶部阅读区让给对话本身。 */
+.chat-shortcuts { display: flex; gap: 10px; padding: 0 12px 12px; }
+.chat-shortcut {
+  display: flex; flex-direction: column; gap: 3px; align-items: flex-start;
+  min-width: 170px; padding: 9px 15px; cursor: pointer;
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 10px; text-align: left;
+  transition: border-color .15s ease, background .15s ease;
+}
+.chat-shortcut b { font-size: 13.5px; font-weight: 600; color: var(--accent); }
+.chat-shortcut span { font-size: 11px; color: var(--text-2); }
+.chat-shortcut:hover { background: var(--accent-weak); border-color: var(--accent); }
 .chat-log { height: 46vh; overflow-y: auto; padding: 18px; display: flex; flex-direction: column; gap: 14px; }
 .chat-hint { color: var(--text-2); font-size: 12px; text-align: center; margin-top: 12px; }
 .msg { max-width: 82%; line-height: 1.7; }
 .msg-user { align-self: flex-end; background: var(--accent-weak); color: var(--text);
   padding: 9px 14px; border-radius: 12px 12px 2px 12px; white-space: pre-wrap; }
-.msg-ai { align-self: flex-start; white-space: pre-wrap; }
+.msg-ai { align-self: flex-start; white-space: normal; }   /* 已渲染成 HTML，不再需要 pre-wrap */
+/* AI 回答的 Markdown 渲染结果 */
+.msg-ai .md-p { margin: 3px 0; }
+.msg-ai .md-gap { height: 8px; }
+.msg-ai .md-h { font-weight: 700; margin: 14px 0 5px; color: var(--text); line-height: 1.4; }
+.msg-ai .md-h1 { font-size: 16px; }
+.msg-ai .md-h2 { font-size: 15px; }
+.msg-ai .md-h3 { font-size: 14px; }
+.msg-ai .md-h4 { font-size: 13px; }
+.msg-ai .md-h:first-child { margin-top: 2px; }
+.msg-ai .md-ul, .msg-ai .md-ol { margin: 4px 0 8px 20px; padding: 0; }
+.msg-ai .md-ul li, .msg-ai .md-ol li { margin: 3px 0; }
+.msg-ai .md-quote { border-left: 3px solid var(--border); padding-left: 10px; color: var(--text-2); margin: 6px 0; }
+.msg-ai code { background: var(--code-bg); padding: 1px 5px; border-radius: 4px; font-size: 12px; }
+.msg-ai pre { background: var(--pre-bg); border: 1px solid var(--border); padding: 10px 12px;
+  border-radius: 8px; overflow-x: auto; margin: 8px 0; }
+.msg-ai pre code { background: none; padding: 0; font-size: 12px; }
+.msg-ai .cite-num { color: var(--accent); font-size: 12px; }
+/* Markdown 表格：外层可横向滚动，否则宽表会顶出气泡 */
+.msg-ai .md-table-wrap { overflow-x: auto; margin: 8px 0; }
+.msg-ai .md-table { border-collapse: collapse; font-size: 12.5px; }
+.msg-ai .md-table th, .msg-ai .md-table td {
+  border: 1px solid var(--border); padding: 5px 9px; text-align: left; vertical-align: top;
+}
+.msg-ai .md-table th { background: var(--table-head); font-weight: 600; }
+.msg-ai .md-table tbody tr:nth-child(even) td { background: var(--table-zebra); }
+.msg-ai .md-table .md-al-right { text-align: right; }
+.msg-ai .md-table .md-al-center { text-align: center; }
 .msg-ai .cite-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .cite {
   font-size: 11px; border: 1px solid var(--border); border-radius: 6px; padding: 2px 8px;
   color: var(--accent); text-decoration: none; background: var(--surface);
 }
 .cite:hover { background: var(--accent-weak); }
+/* 跨课程引用：琥珀色区分，避免和本课资料混淆 */
+.cite.cite-foreign { color: var(--warn-strong); border-color: var(--warn-border); background: var(--warn-surface); }
+.cite.cite-foreign:hover { border-color: var(--warn-strong); }
+/* 开关打开时，检索范围提示也要变色，让人一眼看到「现在跨全部课程」 */
+.chat-hint.hint-foreign { color: var(--warn-strong); }
 .guide-bar { padding: 8px 12px 0; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .ext-switch {
   display: inline-flex; align-items: center; gap: 5px; margin-left: auto;
@@ -185,7 +267,20 @@ label.btn { display: inline-flex; align-items: center; }
 }
 .ext-switch input { accent-color: var(--accent); cursor: pointer; }
 .ext-switch.on { color: var(--accent); font-weight: 600; }
-.chat-form { display: flex; gap: 8px; padding: 12px; border-top: 1px solid var(--border); }
+.chat-form { display: flex; gap: 8px; padding: 12px; border-top: 1px solid var(--border); align-items: center; }
+/* 输入框吃掉剩余宽度；开关与发送键固定宽度 —— 否则发送键被挤成竖排「发/送」 */
+.chat-form .input { flex: 1; min-width: 0; }
+#btn-send { flex: 0 0 auto; white-space: nowrap; padding: 8px 18px; }
+/* 「允许外部资料」跟着输入框走：做成和输入框同高的小胶囊，紧贴发送键 */
+.chat-form .ext-switch {
+  flex: 0 0 auto; margin-left: 0; padding: 9px 12px;
+  border: 1px solid var(--border); border-radius: 8px;
+  background: var(--surface); font-size: 12px;
+}
+.chat-form .ext-switch:hover { border-color: var(--accent); }
+.chat-form .ext-switch.on {
+  border-color: var(--accent); background: var(--accent-weak); font-weight: 600;
+}
 .cursor { display: inline-block; width: 7px; height: 15px; background: var(--accent);
   vertical-align: text-bottom; animation: blink 1s steps(2) infinite; }
 @keyframes blink { 50% { opacity: 0; } }
@@ -253,8 +348,29 @@ label.btn { display: inline-flex; align-items: center; }
 }
 .quiz-bar b { color: var(--text); font-weight: 600; }
 
+/* 累计进度：单独一行，跟在练习工具栏下面 */
+.quiz-progress {
+  padding: 0 16px 8px; font-size: 11.5px; color: var(--text-2);
+  letter-spacing: .2px; white-space: nowrap;
+}
+.quiz-progress:empty { display: none; }
+.quiz-progress b { color: var(--text); font-weight: 600; }
+/* 一批做完后的「继续下一批」 */
+.quiz-next {
+  display: flex; align-items: center; justify-content: center; gap: 12px;
+  margin: 16px 0 4px; padding: 14px; border: 1px dashed var(--border);
+  border-radius: 10px; font-size: 12px; color: var(--text-2);
+}
 .quiz-card { border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; }
 .quiz-card .q-title { font-weight: 600; line-height: 1.6; }
+/* 难度标签：模型按「答对需要想几步」自评（easy/medium/hard），与出题档位是两回事 */
+.q-level {
+  display: inline-block; font-size: 10px; font-weight: 600; line-height: 1.6;
+  padding: 0 6px; border-radius: 4px; margin-right: 6px; vertical-align: 1px;
+}
+.q-level-easy { background: var(--ok-weak); color: var(--ok); }
+.q-level-medium { background: var(--warn-surface); color: var(--warn-strong); }
+.q-level-hard { background: var(--danger-weak); color: var(--danger); }
 
 /* 选项：点选即判分，判完锁定 —— locked:hover 必须写在 correct/wrong 之前，
    否则同权重下会盖掉对错的背景色 */
@@ -271,7 +387,18 @@ label.btn { display: inline-flex; align-items: center; }
 .quiz-card .q-opt.wrong { border-color: var(--danger); background: var(--danger-weak); }
 .quiz-card .q-refs {
   margin-top: 8px; font-size: 11px; color: var(--text-2);
-  display: flex; flex-wrap: wrap; gap: 6px;
+  display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
+}
+/* 「看原页」：课件图文一体，文字提取拿不到图，让用户直接对照原页答题 */
+.q-ref-img {
+  font-size: 11px; border: 1px solid var(--border); border-radius: 6px;
+  background: var(--surface); color: var(--text-2); padding: 2px 8px;
+  cursor: pointer; font-family: inherit;
+}
+.q-ref-img:hover { border-color: var(--accent); color: var(--accent); }
+.q-ref-view { margin-top: 10px; }
+.q-ref-view img {
+  max-width: 100%; border: 1px solid var(--border); border-radius: 8px; display: block;
 }
 .quiz-card .q-short-hint { margin-top: 6px; font-size: 12px; color: var(--text-2); }
 
@@ -282,6 +409,12 @@ label.btn { display: inline-flex; align-items: center; }
 }
 .quiz-card .q-fb.ok { background: var(--ok-weak); }
 .quiz-card .q-fb.bad { background: var(--danger-weak); }
+/* 简答题自评：让它的结果也能进覆盖率和错题台账 */
+.quiz-card .q-self {
+  display: flex; align-items: center; gap: 8px;
+  margin-top: 10px; font-size: 12px; color: var(--text-2);
+}
+.quiz-card .q-self.done { color: var(--ok); font-weight: 600; }
 .quiz-card .q-fb.ok b { color: var(--ok); }
 .quiz-card .q-fb.bad b { color: var(--danger); }
 .quiz-card .q-fb .q-exp { margin-top: 5px; color: var(--text-2); }
@@ -357,6 +490,29 @@ label.btn { display: inline-flex; align-items: center; }
   background: var(--surface); box-shadow: 0 2px 12px rgba(0,0,0,.12);
   max-width: 820px; width: 100%; padding: 48px 56px; line-height: 1.8; font-size: 14px;
   height: fit-content;
+}
+/* Word 段落批注：「+」挂在段落左侧（hover 才显形），批注显示在段落下方 */
+.pv-html .docx-blk { position: relative; }
+.pv-html .docx-note-add {
+  position: absolute; left: -28px; top: 2px; width: 20px; height: 20px;
+  display: grid; place-items: center; padding: 0;
+  border-radius: 50%; border: 1px solid var(--border);
+  background: var(--surface); color: var(--text-2);
+  font-size: 14px; line-height: 1; cursor: pointer; opacity: 0;
+  transition: opacity .15s, border-color .15s;
+}
+.pv-html .docx-blk:hover .docx-note-add { opacity: 1; }
+.pv-html .docx-note-add:hover { border-color: var(--accent); color: var(--accent); }
+.docx-note-box {
+  margin: 4px 0 12px; padding: 7px 12px;
+  border-left: 3px solid var(--warn-border); background: var(--warn-surface);
+  border-radius: 0 6px 6px 0; font-size: 13px; line-height: 1.7;
+  color: var(--text); cursor: text; white-space: pre-wrap;
+}
+.docx-note-box.editing { padding: 6px 10px; }
+.docx-note-box textarea {
+  width: 100%; border: none; background: transparent; resize: vertical;
+  font: inherit; color: inherit; min-height: 46px; outline: none;
 }
 .pv-html h1 { font-size: 22px; margin: 18px 0 10px; }
 .pv-html h2 { font-size: 18px; margin: 16px 0 8px; }
@@ -506,7 +662,7 @@ label.btn { display: inline-flex; align-items: center; }
 .dash-continue:hover { filter: brightness(1.05); }
 #reconnect-bar {
   position: fixed; bottom: 0; left: 0; right: 0; z-index: 999;
-  background: #d93025; color: #fff; text-align: center;
+  background: #d93025; color: var(--on-accent); text-align: center;
   padding: 8px; font-size: 13px; font-weight: 600;
 }
 
@@ -545,7 +701,25 @@ label.btn { display: inline-flex; align-items: center; }
 .dash-card { padding: 8px 10px; border-radius: 8px; }
 .dash-card b { font-size: 18px; line-height: 1.2; }
 .dash-card span { font-size: 11px; }
-.dash-nav { display: flex; gap: 8px; margin: 0; }
+/* 六个入口：两行三列。横向一排六个时每个只剩 117px，
+   「资料总库」四个字几乎顶到边框；三列后每个约 1/3 宽，字号能回到 14px。 */
+.dash-nav {
+  display: grid; grid-template-columns: repeat(3, 1fr);
+  gap: 8px; margin: 0;
+}
+/* 主页三个入口：等宽大按钮。原来是 btn-sm 的小胶囊，缩在左上角没人看得见。
+   白底 + 细描边和面板同色，视觉上等于隐形，所以默认就给一层浅底。 */
+.dash-entry {
+  flex: 1; padding: 17px 16px; font-size: 15px; font-weight: 600;
+  letter-spacing: .5px; border-width: 1.5px; border-radius: 10px;
+  background: var(--accent-weak);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .08);
+  transition: background .15s ease, color .15s ease, border-color .15s ease;
+}
+.dash-entry:hover:not(:disabled) {
+  background: var(--accent); color: var(--on-accent); border-color: var(--accent);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .14);
+}
 
 /* ===== 番茄钟 ===== */
 .pomo {
@@ -604,7 +778,7 @@ label.btn { display: inline-flex; align-items: center; }
   font-family: inherit;
 }
 .imm-tab:hover { background: var(--accent-weak); color: var(--text); }
-.imm-tab.active { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+.imm-tab.active { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
 .imm-pane { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
 #imm-pane-ai { flex: 1 1 auto; min-height: 0; }   /* 撑满右栏，注释区不再只占中间一小块 */
 #imm-pane-mine { flex: 1 1 auto; }
@@ -624,7 +798,7 @@ label.btn { display: inline-flex; align-items: center; }
   font-family: inherit; white-space: nowrap;
 }
 .ink-tool:hover, .ink-act:hover { border-color: var(--accent); background: var(--accent-weak); }
-.ink-tool.active { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 600; }
+.ink-tool.active { background: var(--accent); color: var(--on-accent); border-color: var(--accent); font-weight: 600; }
 .ink-sep { width: 1px; height: 18px; background: var(--border); margin: 0 3px; flex-shrink: 0; }
 .ink-colors { display: inline-flex; gap: 5px; align-items: center; }
 .ink-dot {
@@ -721,7 +895,7 @@ label.btn { display: inline-flex; align-items: center; }
   font-family: inherit;
 }
 .nb-btn:hover { border-color: var(--accent); color: var(--accent); }
-.nb-btn.active { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 600; }
+.nb-btn.active { background: var(--accent); color: var(--on-accent); border-color: var(--accent); font-weight: 600; }
 .note-hint { font-size: 11px; }
 
 .note-editor {
@@ -739,3 +913,790 @@ label.btn { display: inline-flex; align-items: center; }
 .note-editor > .nb.is-empty::before {
   content: attr(data-ph); color: var(--text-2); opacity: .55; pointer-events: none;
 }
+
+/* ===== 汇编训练（CSI101）· 填空版 ===== */
+.asm-tag { font-size: 11px; font-weight: 400; color: var(--text-2); margin-left: 8px; letter-spacing: .3px; }
+.asm-layout { display: grid; grid-template-columns: 236px minmax(0, 1fr); gap: 16px; align-items: start; }
+
+/* 左侧题目列表 */
+.asm-list { display: flex; flex-direction: column; gap: 2px; }
+.asm-list-head {
+  display: flex; justify-content: space-between; font-size: 11px; color: var(--text-2);
+  padding: 0 8px 8px; letter-spacing: .2px;
+}
+.asm-list-pass { color: var(--ok); }
+.asm-item {
+  display: flex; align-items: center; gap: 8px; width: 100%; text-align: left;
+  background: transparent; border: 1px solid transparent; border-radius: 8px;
+  padding: 8px 9px; cursor: pointer; color: var(--text);
+}
+.asm-item:hover { background: var(--accent-weak); }
+.asm-item.active { background: var(--accent-weak); border-color: var(--accent); }
+.asm-item-no { font-size: 11px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.asm-item-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.asm-item-body b {
+  font-size: 12.5px; font-weight: 600;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.asm-item-body em { font-style: normal; font-size: 10.5px; color: var(--text-2); }
+.asm-item-score { font-size: 11px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.asm-item-score.ok { color: var(--ok); font-weight: 600; }
+.asm-item-score.half { color: var(--warn-fg); }
+.asm-list-hint { font-size: 12px; color: var(--text-2); padding: 8px; line-height: 1.6; }
+
+/* 右侧题目区 */
+.asm-main { min-width: 0; }
+.asm-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 8px; }
+.asm-meta { font-size: 11.5px; color: var(--text-2); }
+.asm-brief { font-size: 13px; line-height: 1.8; margin-bottom: 4px; }
+.asm-label { font-size: 11.5px; color: var(--text-2); margin: 14px 0 6px; letter-spacing: .2px; }
+.asm-decls {
+  margin: 0; padding: 10px 12px; background: var(--pre-bg); border: 1px solid var(--border);
+  border-radius: 8px; font-size: 12px; line-height: 1.7; white-space: pre-wrap;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+/* 代码骨架：行号 + 静态代码 + 空位输入框 */
+.asm-code {
+  background: var(--pre-bg); border: 1px solid var(--border); border-radius: 8px;
+  padding: 10px 0; overflow-x: auto;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12.5px; line-height: 2.15;
+}
+.asm-line { display: flex; align-items: center; padding: 0 12px; white-space: pre; }
+.asm-line:hover { background: var(--accent-weak); }
+.asm-ln {
+  flex: 0 0 26px; text-align: right; padding-right: 10px;
+  color: var(--text-2); font-size: 10.5px; user-select: none;
+}
+.asm-src { white-space: pre; }
+.asm-part {
+  padding: 10px 12px 2px; font-size: 11.5px; color: var(--text-2); letter-spacing: .2px;
+}
+.asm-blank {
+  font-family: inherit; font-size: inherit; color: var(--text);
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 4px; padding: 1px 7px; width: 168px; outline: none;
+}
+.asm-blank::placeholder { color: var(--border); }
+.asm-blank:focus { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-weak); }
+.asm-blank.ok { border-color: var(--ok); background: var(--ok-weak); }
+.asm-blank.bad { border-color: var(--danger); background: var(--danger-weak); }
+.asm-blank.near { border-color: var(--warn-border); background: var(--warn-surface); }
+.asm-answer { color: var(--ok); font-size: 11.5px; margin-left: 7px; }
+
+.asm-actions { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+.asm-score { margin-left: auto; font-size: 11.5px; color: var(--text-2); }
+.asm-hint {
+  margin-top: 10px; padding: 10px 12px; border-radius: 8px;
+  background: var(--accent-weak); font-size: 12.5px; line-height: 1.75;
+}
+.asm-hint ol { margin: 6px 0 0 18px; }
+.asm-hint li { margin-bottom: 5px; }
+
+/* 结果 */
+.asm-result { margin-top: 16px; }
+.asm-empty { color: var(--text-2); font-size: 12.5px; padding: 12px 0; }
+.asm-score-row { display: flex; align-items: center; gap: 14px; }
+.asm-big { font-size: 30px; font-weight: 700; line-height: 1; }
+.asm-big i { font-style: normal; font-size: 13px; font-weight: 400; color: var(--text-2); margin-left: 2px; }
+.asm-big.ok { color: var(--ok); }
+.asm-big.half { color: var(--warn-fg); }
+.asm-big.bad { color: var(--danger); }
+.asm-verdict { font-size: 12.5px; line-height: 1.75; }
+.asm-rows { display: flex; flex-direction: column; gap: 12px; margin-top: 16px; }
+.asm-row { display: flex; gap: 10px; }
+.asm-row-tag { flex: 0 0 46px; font-size: 11.5px; color: var(--text-2); padding-top: 1px; }
+.asm-row-body { flex: 1; min-width: 0; }
+.asm-row-line { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; font-size: 12px; }
+.asm-row-line code {
+  background: var(--code-bg); padding: 1px 7px; border-radius: 4px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+.asm-row-arrow { color: var(--text-2); }
+.asm-row-right { color: var(--ok); }
+.asm-row-why { font-size: 12px; line-height: 1.75; color: var(--text-2); margin-top: 5px; }
+.asm-note {
+  margin-top: 16px; padding: 10px 12px; background: var(--accent-weak);
+  border-radius: 8px; font-size: 12.5px; line-height: 1.85;
+}
+
+@media (max-width: 940px) {
+  .asm-layout { grid-template-columns: 1fr; }
+  .asm-list { flex-direction: row; flex-wrap: wrap; gap: 6px; }
+  .asm-list-head { width: 100%; padding-bottom: 4px; }
+  .asm-item { width: auto; }
+}
+
+/* ===== 错题本 ===== */
+.wb-tag { font-size: 11px; font-weight: 400; color: var(--text-2); margin-left: 8px; letter-spacing: .3px; }
+.wb-body { display: flex; flex-direction: column; gap: 18px; }
+.wb-empty { color: var(--text-2); font-size: 12.5px; line-height: 1.9; padding: 26px 2px; }
+
+.wb-course { display: flex; flex-direction: column; gap: 10px; }
+.wb-course-head {
+  display: flex; align-items: baseline; gap: 10px;
+  padding-bottom: 6px; border-bottom: 1px solid var(--border);
+}
+.wb-course-head b { font-size: 14px; letter-spacing: .3px; }
+.wb-course-head span { font-size: 11.5px; }
+.wb-count { margin-left: auto; color: var(--warn-fg); font-weight: 600; }
+
+.wb-mat {
+  border: 1px solid var(--border); border-radius: 10px; overflow: hidden;
+  background: var(--bg);
+}
+.wb-mat-head {
+  display: flex; align-items: baseline; gap: 10px;
+  padding: 9px 14px; background: var(--pre-bg);
+  border-bottom: 1px solid var(--border);
+}
+.wb-mat-head b { font-size: 12.5px; font-weight: 600; }
+.wb-mat-head span { font-size: 11px; color: var(--text-2); margin-left: auto; white-space: nowrap; }
+
+.wb-q { padding: 14px; border-bottom: 1px solid var(--border); }
+.wb-q:last-child { border-bottom: none; }
+.wb-q.resolved { opacity: .45; }
+
+.wb-q-text { font-size: 13px; line-height: 1.75; margin-bottom: 10px; }
+
+.wb-opts { display: flex; flex-direction: column; gap: 5px; }
+.wb-opt {
+  display: flex; align-items: flex-start; gap: 9px; width: 100%; text-align: left;
+  padding: 7px 10px; border: 1px solid var(--border); border-radius: 7px;
+  background: transparent; color: var(--text);
+  font-size: 12.5px; line-height: 1.6; font-family: inherit;
+}
+.wb-opt i { font-style: normal; color: var(--text-2); font-weight: 600; flex: 0 0 12px; }
+.wb-opt span { flex: 1; }
+.wb-opt em { font-style: normal; font-size: 10.5px; color: var(--text-2); white-space: nowrap; }
+.wb-opt.right { border-color: var(--ok); background: var(--ok-weak); }
+.wb-opt.right em { color: var(--ok); }
+.wb-opt.wrong { border-color: var(--danger); background: var(--danger-weak); }
+.wb-opt.wrong em { color: var(--danger); }
+button.wb-pick { cursor: pointer; }
+button.wb-pick:hover { border-color: var(--accent); background: var(--accent-weak); }
+button.wb-pick:disabled { cursor: default; opacity: .75; }
+
+.wb-short { font-size: 12.5px; color: var(--text-2); padding: 6px 0; }
+.wb-meta { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 9px; font-size: 11.5px; color: var(--text-2); }
+.wb-meta b { font-weight: 600; }
+.wb-meta .ok { color: var(--ok); }
+.wb-meta .bad { color: var(--danger); }
+
+.wb-exp { margin-top: 9px; }
+.wb-exp summary {
+  cursor: pointer; font-size: 11.5px; color: var(--accent); list-style: none;
+}
+.wb-exp summary::-webkit-details-marker { display: none; }
+.wb-exp p {
+  margin: 8px 0 0; padding: 9px 12px; border-radius: 7px;
+  background: var(--pre-bg); font-size: 12.5px; line-height: 1.8;
+}
+
+.wb-actions { display: flex; gap: 8px; margin-top: 10px; }
+.wb-tip { margin-top: 8px; font-size: 11.5px; color: var(--text-2); line-height: 1.6; }
+.wb-tip .ok { color: var(--ok); }
+.wb-tip .bad { color: var(--danger); }
+
+/* ===== 快捷键面板（按 ? 打开）===== */
+.key-help {
+  /* 90 与 .immersive 相同，靠 DOM 顺序才在上面 —— 显式提到 200，
+     保证在阅读器 / 沉浸模式里按 ? 也能盖住它们（但仍低于 999 的重连条） */
+  position: fixed; inset: 0; z-index: 200;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(0, 0, 0, .42);
+  animation: keyHelpIn .12s ease;
+}
+@keyframes keyHelpIn { from { opacity: 0; } to { opacity: 1; } }
+.key-help-card {
+  width: 420px; padding: 18px 20px 20px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, .45);
+}
+.key-help-head {
+  display: flex; align-items: baseline; gap: 12px; margin-bottom: 14px;
+}
+.key-help-head b { font-size: 14px; color: var(--text); }
+.key-help-head span { font-size: 11.5px; color: var(--text-2); margin-left: auto; }
+.key-help dl {
+  display: grid; grid-template-columns: 148px 1fr; gap: 10px 16px; margin: 0;
+}
+.key-help dt { margin: 0; text-align: right; }
+.key-help dd { margin: 0; font-size: 12.5px; color: var(--text-2); line-height: 1.5; }
+.key-help kbd {
+  display: inline-block; padding: 2px 8px; border-radius: 5px;
+  background: var(--pre-bg); border: 1px solid var(--border);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11.5px; color: var(--text); white-space: nowrap;
+}
+
+/* 从阅读器回到对话时，目标消息闪一下，方便眼睛定位 */
+.msg-flash { animation: msgFlash 1.4s ease; }
+@keyframes msgFlash {
+  0%, 100% { box-shadow: 0 0 0 0 transparent; }
+  25% { box-shadow: 0 0 0 3px var(--accent); }
+  60% { box-shadow: 0 0 0 3px var(--accent-weak); }
+}
+
+/* ===== 未完成的练习（出题批次归档） ===== */
+.quiz-pending-list { display: flex; flex-direction: column; margin: 0 -6px; }
+.pending-row {
+  display: flex; align-items: center; gap: 12px;
+  padding: 8px 6px; border-bottom: 1px solid var(--border);
+}
+.pending-row:last-child { border-bottom: none; }
+.pending-row:hover { background: var(--accent-weak); border-radius: 6px; }
+.pending-count { flex: 0 0 54px; font-size: 12.5px; font-weight: 600; }
+.pending-time { flex: 0 0 96px; font-size: 11.5px; }
+.pending-mats {
+  flex: 1; min-width: 0; font-size: 11.5px; color: var(--text-2);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.pending-go { flex: 0 0 auto; }
+
+/* ===== 全库内容搜索（资料总库） ===== */
+.lib-content {
+  margin: 10px 0 14px; padding: 12px 14px;
+  border: 1px solid var(--border); border-radius: 10px;
+  background: var(--pre-bg);
+}
+.lib-content-head {
+  display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+.lib-content-head b { font-size: 12.5px; letter-spacing: .3px; }
+.lib-content-head .muted { font-size: 11.5px; }
+.lib-mode {
+  font-size: 10.5px; padding: 1px 6px; border-radius: 4px;
+  background: var(--accent-weak); color: var(--accent);
+  border: 1px solid var(--accent);
+}
+.lib-mode.word { background: transparent; color: var(--text-2); border-color: var(--border); }
+.lib-partial { font-size: 11px; color: var(--warn-fg); }
+.lib-content-hint { margin-left: auto; }
+.lib-enter-tip { font-size: 11px; color: var(--text-2); }
+.lib-enter-tip kbd {
+  padding: 1px 5px; border-radius: 4px; font-size: 10.5px;
+  background: var(--surface); border: 1px solid var(--border);
+  font-family: ui-monospace, Menlo, monospace;
+}
+
+.lib-content-list { display: flex; flex-direction: column; gap: 6px; max-height: 340px; overflow-y: auto; }
+.lib-hit {
+  display: block; width: 100%; text-align: left; cursor: pointer;
+  padding: 8px 10px; border-radius: 7px;
+  background: var(--surface); border: 1px solid transparent;
+  color: var(--text); font-family: inherit;
+}
+.lib-hit:hover { border-color: var(--accent); }
+.lib-hit-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 3px; }
+.lib-hit-head b { font-size: 12px; font-weight: 600; }
+.lib-hit-head span { font-size: 11px; color: var(--text-2); margin-left: auto; white-space: nowrap; }
+.lib-hit-body { font-size: 12px; line-height: 1.65; color: var(--text-2); }
+.lib-hit-body mark { background: var(--warn-bg, rgba(220,180,60,.28)); color: var(--text); padding: 0 1px; border-radius: 2px; }
+
+/* ===== 薄弱点排行（错题本顶部） ===== */
+.wb-weak { border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+.wb-weak-head {
+  display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap;
+  padding: 10px 14px; background: var(--pre-bg);
+  border-bottom: 1px solid var(--border);
+}
+.wb-weak-head b { font-size: 13px; }
+.wb-weak-head .muted { font-size: 11.5px; }
+.wb-weak-note { font-size: 11px; color: var(--text-2); margin-left: auto; }
+
+.wb-weak-list { display: flex; flex-direction: column; }
+.wb-weak-row {
+  display: flex; align-items: center; gap: 12px; width: 100%; text-align: left;
+  padding: 8px 14px; border: none; border-bottom: 1px solid var(--border);
+  background: transparent; color: var(--text); font-family: inherit; cursor: pointer;
+}
+.wb-weak-row:last-child { border-bottom: none; }
+.wb-weak-row:hover { background: var(--accent-weak); }
+.wb-weak-acc {
+  flex: 0 0 52px; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums;
+}
+.wb-weak-acc.bad { color: var(--danger); }
+.wb-weak-acc.warn { color: var(--warn-fg); }
+.wb-weak-acc.ok { color: var(--ok); }
+.wb-weak-name {
+  flex: 1; min-width: 0; font-size: 12.5px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.wb-weak-num { flex: 0 0 auto; font-size: 11.5px; color: var(--text-2); }
+
+.wb-flash { animation: wbFlash 1.2s ease; }
+@keyframes wbFlash {
+  0%, 100% { box-shadow: 0 0 0 0 transparent; }
+  30% { box-shadow: 0 0 0 3px var(--accent); }
+}
+
+/* ===== 番茄钟绑定课程 ===== */
+.pomo-course {
+  width: 100%; margin: 6px 0 8px;
+  padding: 4px 6px; border-radius: 6px;
+  background: var(--surface); color: var(--text);
+  border: 1px solid var(--border);
+  font-family: inherit; font-size: 11.5px;
+  appearance: none; text-align: center; cursor: pointer;
+}
+.pomo-course:hover { border-color: var(--accent); }
+.pomo-week {
+  margin-top: 8px; font-size: 10.5px; color: var(--text-2);
+  line-height: 1.5; text-align: center;
+}
+.pomo-week-sum { display: block; color: var(--text); font-weight: 600; font-size: 11px; }
+.pomo-week-list { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ===== 主页入口收到 6 个：等宽、字号降一档 ===== */
+/* 五个字以内都能放下；真折行了它会自己变高，不影响点击 */
+/* 三列布局下宽度够了，字号回到 14px（13px 是为了一排六个才收的） */
+.dash-entry { padding: 14px 12px; font-size: 14px; letter-spacing: .3px; }
+
+/* ===== 知识图 ===== */
+.kg-course-list { display: flex; flex-wrap: wrap; gap: 10px; }
+.kg-course-btn {
+  display: flex; flex-direction: column; gap: 3px; align-items: flex-start;
+  min-width: 168px; padding: 12px 14px; text-align: left; cursor: pointer;
+  background: var(--bg); border: 1px solid var(--border); border-radius: 10px;
+  color: var(--text); font-family: inherit;
+}
+.kg-course-btn:hover { border-color: var(--accent); background: var(--accent-weak); }
+.kg-course-btn b { font-size: 13px; letter-spacing: .4px; }
+.kg-course-btn span { font-size: 11.5px; color: var(--text-2); }
+
+.kg-kinds { display: inline-flex; gap: 4px; }
+.kg-hint {
+  margin: 0 0 8px; padding: 7px 12px; border-radius: 7px;
+  background: var(--accent-weak); color: var(--accent); font-size: 12px;
+}
+.kg-tools {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  padding: 8px 10px; margin-bottom: 8px;
+  border: 1px solid var(--border); border-radius: 8px; background: var(--pre-bg);
+}
+.kg-sel-label {
+  font-size: 12px; font-weight: 600; max-width: 320px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+
+.kg-stage {
+  position: relative;
+  max-height: 62vh; overflow: auto;
+  border: 1px solid var(--border); border-radius: 10px;
+  background:
+    radial-gradient(circle, var(--border) 1px, transparent 1px) 0 0 / 22px 22px,
+    var(--bg);
+}
+#kg-svg { display: block; }
+.kg-empty {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  padding: 40px; text-align: center; font-size: 12.5px; color: var(--text-2);
+  line-height: 1.9; pointer-events: none;
+}
+
+.kg-node { cursor: grab; }
+.kg-node:active { cursor: grabbing; }
+.kg-node-box {
+  fill: var(--surface); stroke: var(--border); stroke-width: 1.4;
+  transition: stroke .12s ease, fill .12s ease;
+}
+.kg-node:hover .kg-node-box { stroke: var(--accent); }
+.kg-node.sel .kg-node-box { stroke: var(--accent); stroke-width: 2.2; fill: var(--accent-weak); }
+.kg-node.linking .kg-node-box { stroke: var(--warn-fg); stroke-width: 2.2; stroke-dasharray: 5 3; }
+.kg-node text { user-select: none; }
+/* 搜索：命中的抬起来，其余压到快看不见 —— 几百个点里找一个词，靠这个 */
+.kg-node.dim, .kg-group.dim { opacity: .18; }
+.kg-node.hit .kg-node-box { stroke: var(--accent); stroke-width: 2; fill: var(--accent-weak); }
+
+/* 主题分区底板：只给一点底色和圆角，不抢节点的戏 */
+.kg-region { fill: rgba(74, 127, 214, .045); stroke: rgba(74, 127, 214, .16); stroke-width: 1; }
+.kg-group { pointer-events: none; }
+.kg-group-box { fill: var(--surface); stroke: rgba(74, 127, 214, .35); stroke-width: 1.2; }
+.kg-group-label {
+  font-size: 12.5px; font-weight: 600; fill: var(--text-2);
+  letter-spacing: .3px; user-select: none;
+}
+
+.kg-label {
+  width: 100%; height: 100%;
+  display: flex; align-items: center; justify-content: center;
+  text-align: center; font-size: 12.5px; line-height: 1.35; color: var(--text);
+  overflow: hidden; word-break: break-word;
+}
+.kg-label-input {
+  width: 100%; height: 100%; box-sizing: border-box;
+  border: 1px solid var(--accent); border-radius: 5px;
+  background: var(--bg); color: var(--text);
+  font-family: inherit; font-size: 12.5px; text-align: center;
+  outline: none;
+}
+.kg-page-badge { font-size: 9.5px; fill: var(--text-2); }
+
+/* 线色由 JS 按关系类型写进 style —— 这里只管虚线节奏和透明度，
+   不要再往 .kg-edge-line 上写 stroke，会把按类型区分颜色的效果压掉 */
+.kg-edge-line { fill: none; stroke-width: 1.5; opacity: .78; }
+.kg-edge-hit { fill: none; stroke: transparent; stroke-width: 14; cursor: pointer; }
+.kg-edge-hit:hover + .kg-edge-line { opacity: 1; stroke-width: 2.4; }
+.kg-edge-belongs .kg-edge-line { stroke-dasharray: 2 3; opacity: .45; }
+.kg-edge-contrast .kg-edge-line { stroke-dasharray: 4 3; }
+.kg-edge-prereq .kg-edge-line { stroke-dasharray: 7 4; }
+/* 跨主题的连接淡一些：先看清每个主题内部，再顺着线跳出去 */
+.kg-edge-cross .kg-edge-line { opacity: .28; stroke-width: 1.2; }
+.kg-edge-cross:hover .kg-edge-line { opacity: .9; stroke-width: 2.2; }
+.kg-edge-label {
+  font-size: 9.5px; text-anchor: middle;
+  paint-order: stroke; stroke: var(--bg); stroke-width: 3px;
+  opacity: 0;
+}
+
+/* 一百多条线时，标签全开会糊成一片：悬停某条才显示它自己的 */
+.kg-edge:hover .kg-edge-label { opacity: 1; }
+.kg-edge-label { transition: opacity .12s ease; }
+
+/* 知识图工具条里的搜索 / 缩放 */
+.kg-search, .cheat-search {
+  width: 150px; padding: 5px 8px; font-size: 12px;
+  border: 1px solid var(--border); border-radius: 6px;
+  background: var(--bg); color: var(--text); outline: none;
+}
+.kg-search:focus, .cheat-search:focus { border-color: var(--accent); }
+.kg-zoom { display: inline-flex; align-items: center; gap: 4px; }
+.kg-zoom span {
+  min-width: 40px; text-align: center; font-size: 11.5px; color: var(--text-2);
+  cursor: pointer; user-select: none;
+}
+.kg-sel-note {
+  flex: 1; min-width: 0; font-size: 11.5px; color: var(--text-2);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.cheat-job { font-size: 12px; color: var(--accent); }
+
+.kg-draft-card { width: 560px; max-width: 86vw; }
+.kg-mat-list {
+  max-height: 46vh; overflow-y: auto;
+  border: 1px solid var(--border); border-radius: 8px; padding: 6px;
+}
+.kg-mat-row {
+  display: flex; align-items: center; gap: 8px;
+  padding: 5px 6px; border-radius: 6px; cursor: pointer;
+  font-size: 12px;
+}
+.kg-mat-row:hover { background: var(--accent-weak); }
+.kg-mat-row span {
+  flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+
+/* ===== 速查表 ===== */
+.cheat-body { display: flex; flex-direction: column; gap: 18px; }
+.cheat-sec { border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+.cheat-sec-head {
+  display: flex; align-items: baseline; gap: 10px;
+  padding: 9px 14px; background: var(--pre-bg);
+  border-bottom: 1px solid var(--border);
+}
+.cheat-sec-head b { font-size: 13px; letter-spacing: .3px; }
+.cheat-sec-head .muted { font-size: 11.5px; }
+.cheat-sec-head .btn { margin-left: auto; }
+
+.cheat-item {
+  padding: 10px 14px 8px;
+  border-bottom: 1px solid var(--border);
+}
+.cheat-item:last-child { border-bottom: none; }
+.cheat-item:hover { background: var(--accent-weak); }
+
+.cheat-item-head { display: flex; align-items: baseline; gap: 8px; }
+.cheat-num {
+  flex: 0 0 auto; font-size: 11px; color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+.cheat-title {
+  flex: 1; min-width: 0;
+  font-size: 13px; font-weight: 600; line-height: 1.5;
+  padding: 2px 4px; border-radius: 4px;
+  outline: none; white-space: pre-wrap; word-break: break-word;
+}
+.cheat-body-text {
+  margin: 3px 0 0 20px;
+  font-size: 12.5px; line-height: 1.75; color: var(--text);
+  padding: 4px 6px; border-radius: 4px;
+  outline: none; white-space: pre-wrap; word-break: break-word;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+.cheat-item[data-section="terms"] .cheat-body-text,
+.cheat-item[data-section="pitfalls"] .cheat-body-text,
+.cheat-item[data-section="formulas"] .cheat-body-text {
+  font-family: inherit; color: var(--text-2);
+}
+.cheat-title:focus, .cheat-body-text:focus {
+  background: var(--bg); box-shadow: inset 0 0 0 1px var(--accent);
+}
+.cheat-title.saving, .cheat-body-text.saving {
+  box-shadow: inset 0 0 0 1px var(--danger);
+}
+.cheat-title[data-empty]:empty::before,
+.cheat-body-text[data-empty]:empty::before {
+  content: "点这里写…"; color: var(--text-2); opacity: .6;
+}
+
+.cheat-foot {
+  display: flex; align-items: center; gap: 10px;
+  margin: 5px 0 0 20px;
+}
+.cheat-ref {
+  font-size: 11px; color: var(--text-2); background: transparent;
+  border: none; padding: 0; cursor: pointer; font-family: inherit;
+  text-align: left;
+}
+.cheat-ref:hover { color: var(--accent); text-decoration: underline; }
+.cheat-ref.muted { cursor: default; text-decoration: none; }
+.cheat-del {
+  margin-left: auto; font-size: 11px; color: var(--text-2);
+  background: transparent; border: none; cursor: pointer; font-family: inherit;
+}
+.cheat-del:hover { color: var(--danger); }
+
+/* ===== 学习时长（番茄钟下面那行 → 弹窗） ===== */
+#pomo-week { cursor: pointer; }
+#pomo-week:hover .pomo-week-sum { color: var(--accent); }
+
+.focus-card { width: 520px; max-width: 88vw; }
+.focus-today {
+  display: flex; align-items: baseline; gap: 10px; margin-bottom: 16px;
+}
+.focus-today b { font-size: 26px; font-weight: 700; letter-spacing: .5px; }
+.focus-today .muted { font-size: 12px; }
+
+.focus-chart-label {
+  font-size: 11.5px; color: var(--text-2); margin: 12px 0 6px;
+  letter-spacing: .3px;
+}
+.focus-bars {
+  display: flex; align-items: stretch; gap: 4px;
+  height: 96px; margin: 0 0 4px;
+}
+.focus-bar {
+  flex: 1; display: flex; flex-direction: column; justify-content: flex-end;
+  align-items: center;
+}
+.focus-bar-fill {
+  width: 100%; max-width: 22px; border-radius: 3px 3px 0 0;
+  background: var(--accent); opacity: .85;
+}
+.focus-bar:hover .focus-bar-fill { opacity: 1; }
+/* 日期是柱子下面的一行固定高度的字，不用 transform 挪 —— 挪了会压到下一段标题上 */
+.focus-bar span {
+  height: 16px; line-height: 16px;
+  font-size: 9px; color: var(--text-2); white-space: nowrap;
+}
+
+.focus-courses { display: flex; flex-direction: column; gap: 2px; }
+.focus-row {
+  display: flex; align-items: baseline; gap: 10px;
+  padding: 6px 0; border-bottom: 1px solid var(--border);
+}
+.focus-row:last-child { border-bottom: none; }
+.focus-row b { font-size: 12.5px; min-width: 62px; }
+.focus-row .muted { flex: 1; min-width: 0; font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.focus-row-min { font-size: 12px; font-variant-numeric: tabular-nums; }
+.focus-empty { font-size: 12px; color: var(--text-2); line-height: 1.9; padding: 10px 0; }
+.focus-hint { font-size: 11px; margin-top: 10px; }
+
+/* ===== 「← 回到这道题」：只从题目跳问答时出现 ===== */
+/* 放在导学栏最右、贴着输入框：悬浮版会盖住底部那排快捷卡片 */
+#quiz-return { margin-left: auto; }
+
+/* 回到题卡时闪一下，眼睛好定位 */
+.q-flash { animation: qFlash 1.4s ease; }
+@keyframes qFlash {
+  0%, 100% { box-shadow: 0 0 0 0 transparent; }
+  25% { box-shadow: 0 0 0 3px var(--accent); }
+  60% { box-shadow: 0 0 0 3px var(--accent-weak); }
+}
+
+/* ===== SQL 训练（SOE101） ===== */
+/* 布局沿用汇编训练那套 .asm-layout / .asm-list / .asm-code，只补选择题和结果样式 */
+.sql-stem {
+  margin: 4px 0 12px; padding: 14px 16px;
+  background: var(--pre-bg); border: 1px solid var(--border); border-radius: 8px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px; line-height: 1.8; white-space: pre-wrap; word-break: break-word;
+  color: var(--text);
+}
+.sql-opts { display: flex; flex-direction: column; gap: 6px; }
+.sql-opt {
+  display: flex; align-items: flex-start; gap: 10px; width: 100%;
+  padding: 9px 12px; text-align: left; cursor: pointer;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+  color: var(--text); font-family: inherit; font-size: 12.5px; line-height: 1.6;
+}
+.sql-opt:hover { border-color: var(--accent); background: var(--accent-weak); }
+.sql-opt i {
+  flex: 0 0 20px; font-style: normal; font-weight: 700; font-size: 11.5px;
+  color: var(--text-2); text-align: center;
+}
+.sql-opt span { flex: 1; min-width: 0; white-space: pre-wrap; word-break: break-word; }
+.sql-opt.picked { border-color: var(--accent); background: var(--accent-weak); }
+.sql-opt.picked i { color: var(--accent); }
+.sql-opt.locked { cursor: default; }
+.sql-opt.right { border-color: var(--ok); background: var(--ok-weak); }
+.sql-opt.right i { color: var(--ok); }
+.sql-opt.wrong { border-color: var(--danger); background: var(--danger-weak); }
+.sql-opt.wrong i { color: var(--danger); }
+
+.sql-sum {
+  font-size: 15px; font-weight: 600; padding-bottom: 8px;
+  border-bottom: 1px solid var(--border); margin-bottom: 10px;
+}
+.sql-sum.ok { color: var(--ok); }
+.sql-sum.half { color: var(--warn-fg); }
+.sql-sum.bad { color: var(--danger); }
+.sql-verdict { font-size: 12.5px; color: var(--text-2); margin: 8px 0 4px; }
+.sql-verdict b { color: var(--text); }
+
+.sql-blank-row {
+  font-size: 12.5px; line-height: 1.8; padding: 7px 10px; margin-bottom: 6px;
+  border-radius: 6px; background: var(--pre-bg);
+}
+.sql-blank-row.ok { background: var(--ok-weak); }
+.sql-blank-row.bad { background: var(--danger-weak); }
+.sql-blank-row em { font-style: normal; color: var(--danger); text-decoration: line-through; }
+.sql-why { color: var(--text-2); font-size: 11.5px; margin-top: 2px; }
+.sql-note {
+  margin-top: 12px; padding: 10px 12px; border-radius: 8px;
+  background: var(--accent-weak); font-size: 12.5px; line-height: 1.8;
+}
+.sql-note b { color: var(--accent); }
+
+/* ===== SQL 训练：给表算结果 ===== */
+.sql-tables { display: flex; gap: 18px; flex-wrap: wrap; margin: 6px 0 12px; }
+.sql-table-wrap { flex: 0 0 auto; }
+.sql-table-cap {
+  font-size: 12px; font-weight: 700; color: var(--text-2);
+  letter-spacing: .4px; margin-bottom: 3px; padding-left: 2px;
+}
+.sql-table {
+  border-collapse: collapse; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px; background: var(--surface);
+}
+.sql-table th, .sql-table td {
+  border: 1px solid var(--border); padding: 4px 14px; text-align: center;
+  min-width: 44px; color: var(--text);
+}
+.sql-table th { background: var(--pre-bg); font-weight: 700; color: var(--text-2); }
+.sql-table td.sql-null { color: var(--text-2); font-style: italic; }
+.sql-table tbody tr:hover td { background: var(--accent-weak); }
+
+.sql-query { margin-bottom: 10px; }
+.sql-ask {
+  font-size: 13px; line-height: 1.75; margin: 2px 0 10px; color: var(--text);
+}
+.sql-ask b { color: var(--accent); }
+
+/* 算结果填空：输入框嵌在题干里 */
+.sql-ask-blank { line-height: 2.4; }
+.sql-ans-input { width: 90px; text-align: center; font-size: 13px; }
+
+/* ===== SQL 训练左栏：109 道题，必须能滚 + 能搜 ===== */
+/* .asm-list 是和汇编训练共用的；那边只有 17 道，加了上限也不影响 */
+.asm-list {
+  position: sticky; top: 12px;
+  max-height: calc(100vh - 168px);
+  overflow-y: auto;
+  padding-right: 2px;
+}
+.asm-list-bar {
+  position: sticky; top: 0; z-index: 2;
+  padding: 0 0 8px; background: var(--bg);
+}
+.asm-filter {
+  width: 100%; box-sizing: border-box;
+  padding: 6px 10px; border-radius: 7px;
+  background: var(--surface); color: var(--text);
+  border: 1px solid var(--border);
+  font-family: inherit; font-size: 12px;
+  outline: none;
+}
+.asm-filter:focus { border-color: var(--accent); }
+.asm-filter::placeholder { color: var(--text-2); opacity: .75; }
+.asm-list-head {
+  position: sticky; top: 34px; z-index: 2;
+  background: var(--bg);
+}
+
+/* 109 道题的抬头两行（搜索框 + 计数）贴着顶部时别透出下面的题 */
+.asm-list-bar + .asm-list-head { margin-bottom: 2px; }
+
+/* ===== SQL 训练：表结构参考卡 ===== */
+.sql-schema {
+  margin: 4px 0 14px; padding: 9px 12px 10px;
+  border: 1px solid var(--border); border-radius: 8px;
+  background: var(--pre-bg);
+}
+.sql-schema-head {
+  font-size: 11px; color: var(--text-2); letter-spacing: .2px; margin-bottom: 5px;
+}
+.sql-schema-head .muted { opacity: .75; }
+.sql-schema-row {
+  display: flex; align-items: baseline; gap: 10px;
+  padding: 2px 0; font-size: 11.5px; line-height: 1.75;
+}
+.sql-schema-row b {
+  flex: 0 0 auto; min-width: 88px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px; color: var(--text);
+}
+.sql-schema-row span {
+  flex: 1; min-width: 0; color: var(--text-2); word-break: break-word;
+}
+.sql-schema-row i { font-style: normal; opacity: .8; }
+.sql-schema-row em {
+  font-style: normal; color: var(--accent);
+  font-size: 10px; letter-spacing: .2px;
+}
+
+/* ===== 橡皮擦光标：一块比指针略大的橡皮，跟着走 ===== */
+.ink-stage.is-eraser { cursor: none; }
+.ink-eraser-ghost {
+  position: absolute; left: 0; top: 0;
+  width: 26px; height: 17px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, .94);
+  border: 1.5px solid #6b7280;
+  box-shadow: 0 1px 5px rgba(0, 0, 0, .28);
+  pointer-events: none;
+  z-index: 40;
+  will-change: transform;
+}
+/* 远端那一半上色，读起来才像「一块橡皮」而不是一个空框 */
+.ink-eraser-ghost::after {
+  content: "";
+  position: absolute; top: -1.5px; right: -1.5px; bottom: -1.5px;
+  width: 44%;
+  background: rgba(148, 163, 184, .55);
+  border: 1.5px solid #6b7280;
+  border-radius: 0 4px 4px 0;
+}
+.ink-eraser-ghost.hidden { display: none; }
+
+/* 阅读器缩放百分比：放在 － / ＋ 之间，一眼知道现在多大 */
+.imm-zoom-pct {
+  min-width: 40px; text-align: center;
+  font-size: 11px; color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: .2px;
+  user-select: none;
+}
+
+/* 放大后画布比容器宽：靠左，否则左侧溢出滚不到，横向锚点会漂 */
+.imm-left.is-wide { align-items: flex-start; }
+
+/* 远看（<60%）：只留分区和方块，标签让位给结构 */
+svg.kg-far .kg-label,
+svg.kg-far .kg-page-badge { opacity: 0; }
+svg.kg-far .kg-node-box { fill: rgba(74, 127, 214, .18); stroke: rgba(74, 127, 214, .45); }
+svg.kg-far .kg-group-box { fill: transparent; stroke: rgba(74, 127, 214, .55); }
+svg.kg-far .kg-edge-line { opacity: .16; }

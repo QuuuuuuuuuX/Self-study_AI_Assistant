@@ -3,7 +3,7 @@
 # Called by launch.bat (desktop shortcut). Safe to run repeatedly.
 set -u
 
-APP_DIR="/mnt/a/Robin/self-study-assistant"
+APP_DIR="$(cd "$(dirname "$0")" && pwd)"
 PORT=8765
 URL="http://127.0.0.1:${PORT}/api/health"
 LOG="/tmp/study-assistant.log"

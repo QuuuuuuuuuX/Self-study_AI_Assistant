@@ -207,6 +207,8 @@ $("#btn-edit-course").onclick = () => {
   const c = courseState.list.find(x => x.id === courseState.currentId);
   if (c && c.code !== "UNFILED") openEditModal(c);
 };
+// 课程页的「← 返回」：回主页。所有页面的返回都在页头右上角同一位置
+$("#btn-back-course").onclick = () => showHome();
 
 $("#btn-save-course").onclick = async () => {
   const code = $("#course-code").value.trim();
@@ -243,6 +245,11 @@ $("#btn-save-course").onclick = async () => {
 
 async function openCourse(id) {
   courseState.currentId = id;
+  // 番茄钟默认绑到这门课 —— 除非用户在主页手动改过（manual）
+  if (typeof pomo !== "undefined" && !pomo.manual) {
+    pomo.courseId = id;
+    storage.set("pomo-course", id);
+  }
   materialState.selected.clear();
   $("#sel-all").checked = false;
   // 重置筛选与编辑状态：防止上一次的标签/搜索残留把列表“清空”
@@ -265,6 +272,9 @@ async function openCourse(id) {
     : [GROUP_LABEL[c.course_group] || "专业课", c.semester, `${c.material_count} 份资料`].filter(Boolean).join(" · ");
   $("#btn-clear-chat").classList.toggle("hidden", isUnfiled);
   $("#btn-edit-course").classList.toggle("hidden", isUnfiled);
+  $("#btn-course-quiz").classList.toggle("hidden", isUnfiled);   // 未分类不出题
+  syncAsmEntry(c);                                           // 只有有汇编题库的课才显示
+  syncSqlEntry(c);                                           // SQL 题库只对 SOE101 开放
   // 未分类只是中转区：不需要 HandBook 和互动学习，只留资料库
   $("#tab-bar").classList.toggle("hidden", isUnfiled);
   showView("course");
@@ -279,7 +289,7 @@ function switchTab(tab) {
   $("#panel-materials").classList.toggle("hidden", tab !== "materials");
   $("#panel-study").classList.toggle("hidden", tab !== "study");
   $("#panel-handbook").classList.toggle("hidden", tab !== "handbook");
-  if (tab === "study") { renderQuizScope(); loadCoverage(); }
+  // 「互动学习」只剩问答；出题与覆盖率已移到独立的 AI 出题页（views-quizpage.js）
   if (tab === "handbook") renderHandbook();
 }
 document.querySelectorAll(".tab").forEach(t => t.onclick = () => switchTab(t.dataset.tab));
@@ -291,7 +301,8 @@ async function loadMaterials() {
   if (materialState.search) qs.set("q", materialState.search);
   materialState.list = await api(`/api/courses/${courseState.currentId}/materials?${qs}`);
   renderMaterials();
-  renderQuizScope();
+  // 出题范围列表不在这里刷 —— 它已搬到独立的 AI 出题页，
+  // 由 views-quizpage.loadQuizPage() 用自己的资料列表渲染
   refreshOrganizeBtns();
 }
 
@@ -468,15 +479,103 @@ function pvSetDocxMode(on) {
   $("#pv-page-input").disabled = on;
 }
 
+// Word 资料有没有转换出的 PDF（决定走沉浸模式还是 HTML 阅读器）
+async function hasPdfVersion(mid) {
+  try {
+    const r = await fetch(`/api/materials/${mid}/pdf`, { method: "HEAD" });
+    return r.ok;
+  } catch (e) { return false; }
+}
+
+// ---------- Word 段落批注 ----------
+// 锚定的是「第几个块」，不是像素坐标 —— 所以滚动、缩放、换窗口宽度都不会错位，
+// 也不需要把 Word 转成 PDF（那只是为了固定分页，批注本身并不需要分页）。
+async function decorateDocxBlocks(mid, root) {
+  let notes = {};
+  try {
+    notes = (await api(`/api/materials/${mid}/block-notes`)).notes || {};
+  } catch (e) { /* 批注拉不到不影响阅读 */ }
+  [...root.children].forEach((el, idx) => {
+    if (!el.tagName || el.tagName === "BR") return;
+    if (el.classList.contains("docx-note-box")) return;   // 别把批注框当成段落
+    el.classList.add("docx-blk");
+    el.dataset.blk = idx;
+    const btn = document.createElement("button");
+    btn.className = "docx-note-add";
+    btn.textContent = "+";
+    btn.title = "在这一段旁加批注";
+    btn.onclick = (ev) => { ev.stopPropagation(); editBlockNote(el, mid, idx); };
+    el.appendChild(btn);
+    if (notes[idx]) renderBlockNote(el, mid, idx, notes[idx]);
+  });
+}
+
+function renderBlockNote(el, mid, idx, text) {
+  const box = document.createElement("div");
+  box.className = "docx-note-box";
+  box.textContent = text;
+  box.title = "点击编辑";
+  box.onclick = (ev) => { ev.stopPropagation(); editBlockNote(el, mid, idx); };
+  el.after(box);
+  el._noteBox = box;
+  return box;
+}
+
+function editBlockNote(el, mid, idx) {
+  const existing = el._noteBox;
+  if (existing && existing.querySelector("textarea")) return;   // 已经在编辑了
+  const box = existing || document.createElement("div");
+  const ta = document.createElement("textarea");
+  ta.value = existing ? existing.textContent : "";
+  ta.placeholder = "写点批注…（点别处保存，清空即删除）";
+  ta.rows = 3;
+  box.className = "docx-note-box editing";
+  box.textContent = "";
+  box.appendChild(ta);
+  if (!existing) { el.after(box); el._noteBox = box; }
+  ta.focus();
+  ta.setSelectionRange(ta.value.length, ta.value.length);
+  ta.onblur = async () => {
+    const text = ta.value.trim();
+    try {
+      await api(`/api/materials/${mid}/block-notes`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ block: idx, content: text }),
+      });
+    } catch (e) {
+      toast("批注没保存上：" + e.message);
+      return;
+    }
+    if (!text) {
+      box.remove();
+      el._noteBox = null;
+      return;
+    }
+    box.className = "docx-note-box";
+    box.textContent = text;
+    box.title = "点击编辑";
+    box.onclick = (ev) => { ev.stopPropagation(); editBlockNote(el, mid, idx); };
+  };
+  ta.onkeydown = (e) => {
+    if (e.key === "Escape") ta.blur();
+    if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) ta.blur();
+  };
+}
+
 async function openViewer(materialId, page = 0, name = "", ext = "") {   // page=0 表示"接着上次读"
   if (!ext) {
     const m = materialState.list.find(x => x.id === materialId);
     ext = (m && m.ext) || "pdf";
   }
   // PDF 走统一的三栏阅读界面（原「阅读」与「沉浸」已合并成一套，见 openImmersive）
-  // docx 仍走下面 #pdf-viewer 这套：沉浸界面只支持 PDF，所以旧代码保留
   if (ext !== "docx") {
     return openImmersive({ id: materialId, orig_name: name || "阅读中…", ext }, page);
+  }
+  // Word：如果已经用 LibreOffice 转出了 PDF，就直接进沉浸模式 —— 圈画、逐页注释、
+  // 页图、文字层选择和 PDF 完全一致（ext 传 pdf，页码显示才是「第 N 页」）；
+  // 还没转才退回下面的 HTML 阅读器。
+  if (await hasPdfVersion(materialId)) {
+    return openImmersive({ id: materialId, orig_name: name || "阅读中…", ext: "pdf" }, page);
   }
   const isDocx = ext === "docx";
   $("#pv-title").textContent = name || "阅读中…";
@@ -494,6 +593,7 @@ async function openViewer(materialId, page = 0, name = "", ext = "") {   // page
       if (!res.ok) throw new Error("无法加载 Word 文档");
       const data = await res.json();
       $("#pv-html").innerHTML = data.html || "<p>（空文档）</p>";
+      decorateDocxBlocks(materialId, $("#pv-html"));   // 挂上段落批注
       $("#pv-loading").classList.add("hidden");
       $("#pv-scroll").scrollTop = 0;
       return;

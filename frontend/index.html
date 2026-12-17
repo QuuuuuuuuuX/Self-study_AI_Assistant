@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Self-Learning Space</title>
-<link rel="stylesheet" href="main.css?v=20261026a">
+<link rel="stylesheet" href="main.css?v=20261129S">
 </head>
 <body>
 <div class="layout">
@@ -16,9 +16,6 @@
     <nav id="course-list" class="course-list"></nav>
     <div class="sidebar-footer">
       <button id="btn-import" class="btn btn-ghost btn-block">批量导入</button>
-      <button id="btn-grades" class="btn btn-ghost btn-block">均分计算</button>
-      <button id="btn-library" class="btn btn-ghost btn-block">资料总库</button>
-      <button id="btn-todos" class="btn btn-ghost btn-block">待办事项</button>
       <button id="btn-recycle" class="btn btn-ghost btn-block">回收区</button>
       <button id="btn-settings" class="btn btn-ghost btn-block">设置</button>
     </div>
@@ -44,8 +41,12 @@
             <button id="dash-continue" class="dash-continue hidden"></button>
             <div id="dash-unfiled" class="dash-alert hidden"></div>
             <div class="dash-nav">
-              <button id="dash-lib" class="btn btn-outline btn-sm">资料总库</button>
-              <button id="dash-grades" class="btn btn-outline btn-sm">均分计算</button>
+              <button id="dash-lib" class="btn btn-outline dash-entry">资料总库</button>
+              <button id="dash-quiz" class="btn btn-outline dash-entry">AI 出题</button>
+              <button id="dash-wrong" class="btn btn-outline dash-entry">错题本</button>
+              <button id="dash-map" class="btn btn-outline dash-entry">知识图</button>
+              <button id="dash-cheat" class="btn btn-outline dash-entry">速查表</button>
+              <button id="dash-grades" class="btn btn-outline dash-entry">均分计算</button>
             </div>
           </div>
           <div class="pomo">
@@ -62,10 +63,15 @@
                 <span id="pomo-mode">专注</span>
               </div>
             </div>
+            <!-- 绑定课程：进课程页时自动带出，可随时改 -->
+            <select id="pomo-course" class="pomo-course" title="这个番茄记在哪门课下">
+              <option value="">不指定课程</option>
+            </select>
             <div class="pomo-actions">
               <button id="pomo-start" class="btn btn-primary btn-sm">开始</button>
               <button id="pomo-reset" class="btn btn-ghost btn-sm">重置</button>
             </div>
+            <div id="pomo-week" class="pomo-week"></div>
           </div>
         </div>
       </section>
@@ -102,6 +108,9 @@
       <header class="course-header">
         <div><h1>批量导入</h1>
           <div class="course-sub">上传包含多个课程文件的 zip 压缩包，按文件名中的课程代码（如 CPT203）自动归类建课</div></div>
+        <div class="course-actions">
+          <button id="btn-back-import" class="btn btn-ghost">← 返回</button>
+        </div>
       </header>
       <section class="panel">
         <div id="drop-zone" class="drop-zone">
@@ -109,7 +118,7 @@
           <div><strong>把 zip 压缩包拖到这里</strong>，或</div>
           <label class="btn btn-primary" for="zip-input">选择文件</label>
           <input type="file" id="zip-input" accept=".zip" hidden>
-          <div class="muted" style="margin-top:8px">导入其中的 PDF 和 Word (.docx)；文件名识别不出课程代码的会进入「未分类」课程</div>
+          <div class="muted" style="margin-top:8px">导入其中的 PDF 和 Word（.docx / .doc）；文件名识别不出课程代码的会进入「未分类」课程</div>
         </div>
         <div id="import-report" class="import-report hidden"></div>
       </section>
@@ -123,7 +132,230 @@
       </section>
     </div>
 
+    <!-- AI 出题视图（与批量导入同级）：出题 / 做题 / 覆盖率都在这里，
+         和课程页的「互动学习」分开 —— 那边只负责提问解答 -->
+    <div id="quiz-view" class="course-view hidden">
+      <header class="course-header">
+        <div>
+          <h1>AI 出题</h1>
+          <div class="course-sub">选课程 → 选资料范围 → 出题；作答判分、错题重练、知识点覆盖都在这里</div>
+        </div>
+        <div class="course-actions">
+          <select id="quiz-course-select" class="input quiz-course-pick" title="选择要出题的课程"></select>
+          <button id="btn-back-quiz" class="btn btn-ghost">← 返回</button>
+        </div>
+      </header>
+        <!-- 未完成的练习：按出题批次归档，退出后还能整批接着做 -->
+        <div id="quiz-pending" class="panel quiz-pending hidden">
+          <div class="panel-head">
+            <h3>未完成的练习 <span class="muted" id="quiz-pending-sum"></span></h3>
+          </div>
+          <div id="quiz-pending-list" class="quiz-pending-list"></div>
+        </div>
+
+        <!-- 练习：出题 → 作答判分 → 错题重练（学习闭环的后半段） -->
+        <div class="panel">
+          <div class="panel-head">
+            <h3>出题</h3>
+            <div class="panel-tools">
+              <select id="quiz-num" class="input input-sm" title="一次出几道，默认 5">
+                <option value="5" selected>5 题</option>
+                <option value="10">10 题</option>
+                <option value="15">15 题</option>
+                <option value="20">20 题</option>
+              </select>
+              <select id="quiz-kind" class="input input-sm">
+                <option value="choice">仅选择题</option>
+                <option value="mixed">混合题型</option>
+                <option value="short">仅简答题</option>
+              </select>
+              <select id="quiz-level" class="input input-sm" title="基础＝确认概念懂了；标准＝典型情形会用；挑战＝排查与推理">
+                <option value="basic">基础</option>
+                <option value="standard" selected>标准</option>
+                <option value="challenge">挑战</option>
+              </select>
+              <button id="btn-toggle-quiz-scope" class="btn btn-outline btn-sm">选择范围</button>
+              <button id="btn-quiz-wrong" class="btn btn-outline btn-sm">错题重练</button>
+              <button id="btn-quiz" class="btn btn-primary btn-sm">开始练习</button>
+            </div>
+          </div>
+          <div id="quiz-progress" class="quiz-progress"></div>
+          <div id="quiz-scope" class="quiz-scope hidden">
+            <div class="tag-filter" id="quiz-tag-filter">
+              <button class="chip active" data-tag="">全部</button>
+            </div>
+            <div id="quiz-material-list" class="quiz-material-list"></div>
+            <div class="quiz-scope-actions">
+              <button id="btn-quiz-all" class="btn btn-ghost btn-sm">全选</button>
+              <button id="btn-quiz-none" class="btn btn-ghost btn-sm">清空</button>
+              <span class="muted" id="quiz-scope-count"></span>
+            </div>
+          </div>
+          <div id="quiz-coverage" class="quiz-coverage hidden">
+            <div class="cov-row">
+              <span class="cov-label">知识点覆盖</span>
+              <span class="cov-track"><i id="cov-fill"></i></span>
+              <span class="cov-pct" id="cov-pct">0%</span>
+              <button id="btn-cov-detail" class="btn btn-ghost btn-sm">按资料明细</button>
+            </div>
+            <div class="cov-nums" id="cov-nums"></div>
+            <div id="cov-detail" class="cov-detail hidden"></div>
+            <div id="cov-progress" class="cov-progress hidden"></div>
+          </div>
+          <div id="quiz-bar" class="quiz-bar hidden"></div>
+          <div id="quiz-result" class="quiz-result"></div>
+        </div>
+    </div>
+
     <!-- 课程视图 -->
+    <!-- SQL 训练（SOE101）：选择题 + SQL 填空，逐题本地判分 -->
+    <div id="sqltrain-view" class="course-view hidden">
+      <header class="course-header">
+        <div>
+          <h1>SQL 训练 <span class="asm-tag">选择 · 填空 · 逐题核对</span></h1>
+          <div class="course-sub">按 L2–L6 全部语法点出题：建表 / 查询 / 连接 / 聚合 / 集合 / 算结果；判分本地比对，不用等模型</div>
+        </div>
+        <div class="course-actions">
+          <button id="btn-sql-back" class="btn btn-ghost">← 返回</button>
+        </div>
+      </header>
+
+      <div class="asm-layout">
+        <aside class="asm-list" id="sql-list"></aside>
+
+        <section class="panel asm-main">
+          <div class="asm-head">
+            <h3 id="sql-title"></h3>
+            <span class="asm-meta" id="sql-meta"></span>
+          </div>
+          <div class="asm-brief" id="sql-brief"></div>
+
+          <div id="sql-question"></div>
+
+          <div class="asm-actions">
+            <button id="btn-sql-check" class="btn btn-primary">提交检查</button>
+            <button id="btn-sql-hint" class="btn btn-outline">看提示</button>
+            <button id="btn-sql-clear" class="btn btn-ghost">重做本题</button>
+            <span class="asm-score" id="sql-score"></span>
+          </div>
+
+          <div id="sql-hint-box" class="asm-hint hidden"></div>
+          <div id="sql-result" class="asm-result"></div>
+        </section>
+      </div>
+    </div>
+
+    <!-- 错题本：跨课程汇总「最近一次仍答错」的题，按课程→资料分组 -->
+    <div id="wrong-view" class="course-view hidden">
+      <header class="course-header">
+        <div>
+          <h1>错题本 <span class="wb-tag" id="wb-total"></span></h1>
+          <div class="course-sub">只列「最近一次作答仍然错」的题；重做答对就自动移出</div>
+        </div>
+        <div class="course-actions">
+          <button id="btn-wrong-back" class="btn btn-ghost">← 返回</button>
+        </div>
+      </header>
+      <div id="wb-body" class="wb-body"></div>
+    </div>
+
+    <!-- 速查表：四段可编辑速查页 + 一键导出 PDF -->
+    <div id="cheat-view" class="course-view hidden">
+      <header class="course-header">
+        <div>
+          <h1>速查表 <span class="wb-tag" id="cheat-title"></span></h1>
+          <div class="course-sub">选课 → 勾资料生成 → 随手改 → 导出 PDF。每条都能跳回原文那一页</div>
+        </div>
+        <!-- 返回一直在；换课程选课后才有意义；导出要等速查表真有内容 -->
+        <div class="course-actions">
+          <button id="cheat-pdf" class="btn btn-outline hidden">导出 PDF</button>
+          <button id="cheat-switch" class="btn btn-ghost hidden">换课程</button>
+          <button id="cheat-back" class="btn btn-ghost">← 返回</button>
+        </div>
+      </header>
+
+      <section class="panel" id="cheat-pick">
+        <div class="panel-head">
+          <h3>选择课程</h3>
+        </div>
+        <div id="cheat-course-list" class="kg-course-list"></div>
+      </section>
+
+      <section class="panel hidden" id="cheat-panel">
+        <div class="panel-head">
+          <h3>速查页 <span class="muted" id="cheat-count"></span></h3>
+          <div class="panel-tools">
+            <span class="cheat-job hidden" id="cheat-job"></span>
+            <input id="cheat-search" class="cheat-search" placeholder="搜索术语 / 公式…">
+            <button id="cheat-gen" class="btn btn-outline btn-sm">AI 生成</button>
+            <button id="cheat-add" class="btn btn-ghost btn-sm">＋ 加一条</button>
+          </div>
+        </div>
+        <div id="cheat-body" class="cheat-body"></div>
+      </section>
+    </div>
+
+    <!-- 知识图：每门课一张可长期维护的概念图 -->
+    <div id="map-view" class="course-view hidden">
+      <header class="course-header">
+        <div>
+          <h1>知识图 <span class="wb-tag" id="kg-title"></span></h1>
+          <div class="course-sub">从速查表长出来 · 拖动摆位置 · 双击改文字 · 点节点看解释 / 去原文</div>
+        </div>
+        <div class="course-actions">
+          <button id="kg-switch" class="btn btn-ghost hidden">换课程</button>
+          <button id="kg-back" class="btn btn-ghost">← 返回</button>
+        </div>
+      </header>
+
+      <section class="panel" id="kg-pick">
+        <div class="panel-head">
+          <h3>选择课程</h3>
+        </div>
+        <div id="kg-course-list" class="kg-course-list"></div>
+      </section>
+
+      <section class="panel hidden" id="kg-panel">
+        <div class="panel-head">
+          <h3>画布 <span class="muted" id="kg-count"></span></h3>
+          <div class="panel-tools">
+            <input id="kg-search" class="kg-search" placeholder="搜索知识点">
+            <span class="kg-zoom">
+              <button id="kg-zoom-out" class="btn btn-outline btn-sm">－</button>
+              <span id="kg-zoom-pct">100%</span>
+              <button id="kg-zoom-in" class="btn btn-outline btn-sm">＋</button>
+            </span>
+            <button id="kg-add-node" class="btn btn-outline btn-sm">＋ 新节点</button>
+            <span class="kg-kinds" id="kg-kinds">
+              <button class="btn btn-outline btn-sm" data-kind="belongs">属于</button>
+              <button class="btn btn-outline btn-sm" data-kind="depends">依赖</button>
+              <button class="btn btn-outline btn-sm" data-kind="prereq">前置</button>
+              <button class="btn btn-outline btn-sm" data-kind="apply">应用</button>
+              <button class="btn btn-outline btn-sm" data-kind="cause">因果</button>
+              <button class="btn btn-outline btn-sm" data-kind="contrast">对比</button>
+            </span>
+            <button id="kg-from-cheat" class="btn btn-primary btn-sm">从速查表生成</button>
+            <button id="kg-draft" class="btn btn-ghost btn-sm">按资料起草</button>
+          </div>
+        </div>
+        <div id="kg-hint" class="kg-hint hidden"></div>
+        <div id="kg-tools" class="kg-tools hidden">
+          <span id="kg-sel-label" class="kg-sel-label"></span>
+          <span id="kg-sel-note" class="kg-sel-note"></span>
+          <button id="kg-edit-label" class="btn btn-ghost btn-sm">改文字</button>
+          <button id="kg-add-child" class="btn btn-ghost btn-sm">加子节点</button>
+          <button id="kg-goto" class="btn btn-ghost btn-sm">去原文</button>
+          <button id="kg-del-node" class="btn btn-danger btn-sm">删除</button>
+        </div>
+        <div class="kg-stage" id="kg-stage">
+          <svg id="kg-svg" xmlns="http://www.w3.org/2000/svg"></svg>
+          <div class="kg-empty" id="kg-empty">
+            这张图还是空的。先去「速查表」把术语生成出来，回来点「从速查表生成」，图就长出来了。
+          </div>
+        </div>
+      </section>
+    </div>
+
     <div id="course-view" class="course-view hidden">
       <header class="course-header">
         <div>
@@ -132,7 +364,7 @@
         </div>
         <div class="course-actions">
           <button id="btn-edit-course" class="btn btn-ghost">编辑</button>
-          <button id="btn-clear-chat" class="btn btn-ghost">清空对话</button>
+          <button id="btn-back-course" class="btn btn-ghost">← 返回</button>
         </div>
       </header>
 
@@ -154,7 +386,7 @@
               <button id="btn-hb-save" class="btn btn-primary btn-sm hidden">保存</button>
               <button id="btn-hb-cancel" class="btn btn-ghost btn-sm hidden">取消</button>
               <button id="hb-upload-btn" class="btn btn-primary btn-sm">上传/重传 HandBook</button>
-              <input type="file" id="hb-file" accept=".pdf,.docx" hidden>
+              <input type="file" id="hb-file" accept=".pdf,.docx,.doc" hidden>
             </div>
           </div>
           <div id="hb-note" class="grade-note muted">HandBook 是学习指引：上传后 AI 扫描考核构成作预填，帮你理清这门课要做什么、各占多少分。所有内容可手工修改。</div>
@@ -175,11 +407,12 @@
               <button id="btn-del-selected" class="btn btn-danger btn-sm hidden">删除</button>
               <button id="btn-export" class="btn btn-outline btn-sm hidden" disabled title="在编辑模式勾选资料后点击">导出</button>
               <button id="btn-move-selected" class="btn btn-outline btn-sm hidden">移动</button>
+              <button id="btn-batch-tag" class="btn btn-outline btn-sm hidden">改标签</button>
               <button id="btn-edit-mode" class="btn btn-outline btn-sm">编辑</button>
               <button id="btn-ai-organize" class="btn btn-ghost btn-sm hidden">AI 整理</button>
               <input id="material-search" class="input input-sm" placeholder="搜索资料名…">
               <label class="btn btn-primary btn-sm" for="file-input" id="upload-label">上传 PDF / Word</label>
-              <input type="file" id="file-input" accept=".pdf,.docx" multiple hidden>
+              <input type="file" id="file-input" accept=".pdf,.docx,.doc" multiple hidden>
             </div>
           </div>
           <div class="tag-filter" id="tag-filter">
@@ -192,67 +425,38 @@
 
       <!-- 互动学习 -->
       <section id="panel-study" class="tab-panel hidden">
-        <!-- 练习：出题 → 作答判分 → 错题重练（学习闭环的后半段） -->
-        <div class="panel">
-          <div class="panel-head">
-            <h3>练习</h3>
-            <div class="panel-tools">
-              <select id="quiz-num" class="input input-sm">
-                <option value="5">5 题</option><option value="10">10 题</option>
-                <option value="15">15 题</option><option value="20">20 题</option>
-              </select>
-              <select id="quiz-kind" class="input input-sm">
-                <option value="choice">仅选择题</option>
-                <option value="mixed">混合题型</option>
-                <option value="short">仅简答题</option>
-              </select>
-              <button id="btn-toggle-quiz-scope" class="btn btn-outline btn-sm">选择范围</button>
-              <button id="btn-quiz-wrong" class="btn btn-outline btn-sm">错题重练</button>
-              <button id="btn-quiz" class="btn btn-primary btn-sm">开始练习</button>
-            </div>
-          </div>
-          <div id="quiz-scope" class="quiz-scope hidden">
-            <div class="tag-filter" id="quiz-tag-filter">
-              <button class="chip active" data-tag="">全部</button>
-            </div>
-            <div id="quiz-material-list" class="quiz-material-list"></div>
-            <div class="quiz-scope-actions">
-              <button id="btn-quiz-all" class="btn btn-ghost btn-sm">全选</button>
-              <button id="btn-quiz-none" class="btn btn-ghost btn-sm">清空</button>
-              <span class="muted" id="quiz-scope-count"></span>
-            </div>
-          </div>
-          <div id="quiz-coverage" class="quiz-coverage hidden">
-            <div class="cov-row">
-              <span class="cov-label">知识点覆盖</span>
-              <span class="cov-track"><i id="cov-fill"></i></span>
-              <span class="cov-pct" id="cov-pct">0%</span>
-              <button id="btn-cov-detail" class="btn btn-ghost btn-sm">按资料明细</button>
-              <button id="btn-quiz-full" class="btn btn-primary btn-sm">全面覆盖</button>
-            </div>
-            <div class="cov-nums" id="cov-nums"></div>
-            <div id="cov-detail" class="cov-detail hidden"></div>
-            <div id="cov-progress" class="cov-progress hidden"></div>
-          </div>
-          <div id="quiz-bar" class="quiz-bar hidden"></div>
-          <div id="quiz-result" class="quiz-result"></div>
-        </div>
         <!-- 聊天 -->
         <div class="panel panel-chat">
           <div id="chat-log" class="chat-log">
-            <div class="chat-hint">提问会<strong>只在当前课程的资料范围内</strong>检索回答，并标注出处页码。</div>
+            <div class="chat-hint" id="chat-hint">提问会<strong>只在当前课程的资料范围内</strong>检索回答，并标注出处页码。</div>
           </div>
           <div class="guide-bar">
             <button id="btn-guide" class="btn btn-outline btn-sm">AI 导学：基于本课资料列重点、推荐先问的问题</button>
-            <label class="ext-switch" id="ext-switch" title="开启后：检索范围扩到全部课程，并允许 AI 在资料不足时用自有知识补充（回答里会明确标出哪些不是资料里的内容）">
-              <input type="checkbox" id="chat-allow-external">
-              <span>允许外部资料</span>
-            </label>
+            <!-- 只有「从某道题跳来问 AI」时才出现：直接回到那道题，且不打断这一批题 -->
+            <button id="quiz-return" class="btn btn-primary btn-sm hidden">← 回到这道题</button>
           </div>
           <form id="chat-form" class="chat-form">
             <input id="chat-input" class="input" placeholder="输入你的问题，Enter 发送…" autocomplete="off">
+            <!-- 与输入框平行、紧贴发送键：这个开关管的是「这一次提问要不要联网」，
+                 放在输入框旁边才符合它的作用范围 -->
+            <label class="ext-switch" id="ext-switch" title="开启后除本课资料外，还会联网搜索网页。回答里会区分哪些来自网上、哪些来自你自己的课件">
+              <input type="checkbox" id="chat-allow-external">
+              <span>允许外部资料</span>
+            </label>
             <button type="submit" class="btn btn-primary" id="btn-send">发送</button>
           </form>
+          <!-- 快捷方式放到面板底部：顶部留给对话本身，不占阅读区 -->
+          <div class="chat-shortcuts">
+            <button id="btn-course-quiz" class="chat-shortcut" title="用这门课的资料出题">
+              <b>出题</b><span>按本课资料生成一批练习</span>
+            </button>
+            <button id="btn-sql" class="chat-shortcut hidden" title="SQL 选择题与填空，本地逐题判分">
+              <b>SQL 训练</b><span>三值逻辑 / 概念 / 写查询</span>
+            </button>
+            <button id="btn-clear-chat" class="chat-shortcut" title="清空这门课的问答记录">
+              <b>清空对话</b><span>删除本课全部问答记录</span>
+            </button>
+          </div>
         </div>
       </section>
     </div>
@@ -262,7 +466,7 @@
       <header class="course-header">
         <div><h1>待办事项</h1>
           <div class="course-sub">默认按 DDL 升序，最近要交的排在最上</div></div>
-        <div class="panel-tools">
+        <div class="course-actions">
           <button id="todo-sort" class="btn btn-ghost">排序：按 DDL</button>
           <button id="btn-back-todo" class="btn btn-ghost">← 返回</button>
         </div>
@@ -284,7 +488,9 @@
       <header class="course-header">
         <div><h1>资料总库</h1>
           <div class="course-sub">全部课程（含未分类）的资料都在这里，标签、搜索、导出、删除与课程内一致</div></div>
-        <button id="btn-back-library" class="btn btn-ghost">← 返回</button>
+        <div class="course-actions">
+          <button id="btn-back-library" class="btn btn-ghost">← 返回</button>
+        </div>
       </header>
       <section class="panel">
         <div class="panel-head">
@@ -292,6 +498,7 @@
           <div class="panel-tools">
             <button id="btn-lib-del-selected" class="btn btn-danger btn-sm hidden">删除</button>
             <button id="btn-lib-export" class="btn btn-outline btn-sm hidden" disabled>导出</button>
+            <button id="btn-lib-batch-tag" class="btn btn-outline btn-sm hidden">改标签</button>
             <button id="btn-lib-edit" class="btn btn-outline btn-sm">编辑</button>
             <button id="btn-lib-ai-organize" class="btn btn-ghost btn-sm hidden">AI 整理</button>
             <input id="lib-search" class="input input-sm" placeholder="搜索资料名…">
@@ -300,6 +507,15 @@
         <div class="tag-filter" id="lib-tag-filter">
           <label class="sel-all hidden" id="lib-sel-all-wrap"><input type="checkbox" id="lib-sel-all"> 全选</label>
           <button class="chip active" data-tag="">全部</button>
+        </div>
+        <!-- 全库正文搜索：上面那个输入框同时驱动「文件名过滤」和这里 -->
+        <div id="lib-content" class="lib-content hidden">
+          <div class="lib-content-head">
+            <b>内容命中</b>
+            <span id="lib-content-sum" class="muted"></span>
+            <span id="lib-content-hint" class="lib-content-hint"></span>
+          </div>
+          <div id="lib-content-list" class="lib-content-list"></div>
         </div>
         <div id="library-list" class="material-list"></div>
       </section>
@@ -310,7 +526,9 @@
       <header class="course-header">
         <div><h1>均分计算</h1>
           <div class="course-sub">HandBook 上传后 AI 扫描考核构成作预填，学分、权重、小分均可手工修改；专业课按学分加权</div></div>
-        <button id="btn-back-grade" class="btn btn-ghost">← 返回</button>
+        <div class="course-actions">
+          <button id="btn-back-grade" class="btn btn-ghost">← 返回</button>
+        </div>
       </header>
       <section class="panel">
         <div class="grade-overall">
@@ -326,7 +544,9 @@
     <div id="recycle-view" class="course-view hidden">
       <header class="course-header">
         <div><h1>回收区</h1><div class="course-sub">已删除的资料，可恢复或彻底清除</div></div>
-        <button id="btn-back-recycle" class="btn btn-ghost">← 返回</button>
+        <div class="course-actions">
+          <button id="btn-back-recycle" class="btn btn-ghost">← 返回</button>
+        </div>
       </header>
       <section class="panel">
         <div class="panel-head">
@@ -341,6 +561,10 @@
       </section>
     </div>
   </main>
+
+  <!-- 「返回最上层」= 一键滑到页面顶部。题目多时靠手滑太累，
+       所以做成悬浮按钮：滚过一屏才出现，不占版面 -->
+  <button id="btn-back-top" class="to-top" title="回到页面最上面">↑ 返回最上层</button>
 </div>
 
 <!-- 新建/编辑课程弹窗 -->
@@ -386,9 +610,68 @@
   </div>
 </div>
 
-<!-- 设置弹窗 -->
-<div id="modal-settings" class="modal hidden">
+<!-- 速查表生成：勾选资料 -->
+<div id="modal-cheat-gen" class="modal hidden">
+  <div class="modal-card kg-draft-card">
+    <h3>生成速查表</h3>
+    <div class="muted" style="margin-bottom:10px">
+      勾几份资料（建议全选）。会分段把整门课的术语扫一遍，几百条不是问题，通常要几分钟。
+      会覆盖当前速查表的内容 —— 生成后仍可逐条改。
+    </div>
+    <div id="cheat-mat-list" class="kg-mat-list"></div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" data-close>取消</button>
+      <button id="cheat-gen-go" class="btn btn-primary">生成</button>
+    </div>
+  </div>
+</div>
+
+<!-- AI 起草原图：勾选资料 -->
+<div id="modal-kg-draft" class="modal hidden">
+  <div class="modal-card kg-draft-card">
+    <h3>按资料起草</h3>
+    <div class="muted" style="margin-bottom:10px">
+      勾几份资料，按章节概括出节点（每份 5–8 个），追加到现有图上。
+      想让每个知识点都上图，用「从速查表生成」。
+    </div>
+    <div id="kg-mat-list" class="kg-mat-list"></div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" data-close>取消</button>
+      <button id="kg-draft-go" class="btn btn-primary">生成</button>
+    </div>
+  </div>
+</div>
+
+<!-- 学习时长明细（点番茄钟下面那行打开） -->
+<div id="modal-focus" class="modal hidden">
+  <div class="modal-card focus-card">
+    <h3>学习时长</h3>
+    <div id="focus-today" class="focus-today"></div>
+    <div class="focus-chart-label">近 14 天</div>
+    <div id="focus-bars" class="focus-bars"></div>
+    <div class="focus-chart-label">本周按课程</div>
+    <div id="focus-courses" class="focus-courses"></div>
+    <div id="focus-hint" class="focus-hint muted"></div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" data-close>关闭</button>
+    </div>
+  </div>
+</div>
+
+<!-- 批量改标签（编辑模式勾选多份后出现） -->
+<div id="modal-tag" class="modal hidden">
   <div class="modal-card">
+    <h3>批量改标签</h3>
+    <div id="tag-target" class="muted" style="margin-bottom:10px"></div>
+    <div id="tag-choice-list" class="move-course-list"></div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" data-close>取消</button>
+    </div>
+  </div>
+</div>
+
+<!-- 设置弹窗 -->
+<div id="modal-settings" class="modal hidden">  <div class="modal-card">
     <h3>设置</h3>
     <label class="field"><span>DeepSeek API Key</span>
       <input id="set-key" type="password" class="input" placeholder="sk-…">
@@ -479,6 +762,8 @@
     <div class="imm-top">
       <span id="imm-title" class="pv-title"></span>
       <span id="imm-progress" class="muted" style="font-size:12px"></span>
+      <button id="imm-back-chat" class="btn btn-outline btn-sm hidden"
+              title="回到刚才那条问答（从引用跳过来时才出现）">← 回到对话</button>
       <button id="imm-toggle-toc" class="btn btn-ghost btn-sm" title="显示 / 隐藏左侧目录栏">目录</button>
       <button id="imm-toggle-notes" class="btn btn-ghost btn-sm" title="显示 / 隐藏右侧注释与笔记">注释</button>
       <span class="pv-controls">
@@ -486,8 +771,9 @@
         <input id="imm-page-input" class="input pv-page-input" value="1">
         <span id="imm-total" class="muted" style="font-size:12px"></span>
         <button id="imm-next" class="btn btn-ghost btn-sm">›</button>
-        <button id="imm-zoom-out" class="btn btn-ghost btn-sm" title="缩小（也可用触控板捏合）">－</button>
-        <button id="imm-zoom-in" class="btn btn-ghost btn-sm" title="放大（也可用触控板捏合）">＋</button>
+        <button id="imm-zoom-out" class="btn btn-ghost btn-sm" title="缩小（以视图中心为基准）">－</button>
+        <span id="imm-zoom-pct" class="imm-zoom-pct" title="当前缩放 · 触控板捏合可对着指针缩放">100%</span>
+        <button id="imm-zoom-in" class="btn btn-ghost btn-sm" title="放大（以视图中心为基准）">＋</button>
         <button id="imm-fit" class="btn btn-ghost btn-sm" title="适应窗口宽度">适应宽度</button>
         <button id="imm-close" class="btn btn-ghost btn-sm">关闭</button>
       </span>
@@ -532,13 +818,8 @@
           <div class="imm-note-head">
             <span>本页注释</span>
             <span class="imm-note-btns">
-              <select id="imm-note-lang" class="input input-sm" title="注释语言（各语言分别生成、互不覆盖）">
-                <option value="zh">中文</option>
-                <option value="en">English</option>
-                <option value="es">Español</option>
-              </select>
               <button id="imm-note-gen" class="btn btn-outline btn-sm">生成注释</button>
-              <button id="imm-note-gen-all" class="btn btn-ghost btn-sm" title="为当前语言的整份课件补齐注释（会消耗较多 API 额度）">全部</button>
+              <button id="imm-note-gen-all" class="btn btn-ghost btn-sm" title="为整份课件补齐中文注释（会消耗较多 API 额度）">全部</button>
               <button id="imm-note-edit" class="btn btn-outline btn-sm hidden">编辑注释</button>
             </span>
           </div>
@@ -579,11 +860,16 @@
     }, 3000);
   });
 </script>
-<script src="core.js?v=20261026a"></script>
-  <script src="views-home.js?v=20261026a"></script>
-  <script src="views-course.js?v=20261026a"></script>
-  <script src="views-quiz.js?v=20261026a"></script>
-  <script src="views-tools.js?v=20261026a"></script>
-  <script src="main.js?v=20261026a"></script>
+<script src="core.js?v=20261129S"></script>
+  <script src="views-home.js?v=20261129S"></script>
+  <script src="views-course.js?v=20261129S"></script>
+  <script src="views-quiz.js?v=20261129S"></script>
+  <script src="views-quizpage.js?v=20261129S"></script>
+  <script src="views-wrong.js?v=20261129S"></script>
+  <script src="views-map.js?v=20261129S"></script>
+  <script src="views-sqltrain.js?v=20261129S"></script>
+  <script src="views-cheat.js?v=20261129S"></script>
+  <script src="views-tools.js?v=20261208b"></script>
+  <script src="main.js?v=20261129S"></script>
 </body>
 </html>
