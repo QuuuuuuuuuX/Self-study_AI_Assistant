@@ -70,3 +70,5 @@ and `GET /notes` listed page 3 immediately, no reload.
 - Installed the added requirements and launched `~/Applications/自主学习.app`; `/api/health` returned `{"ok":true}`.
 
 - 2026-12-17 follow-up: removed the deleted `asm` screen from the frontend view registry; restarted the app and confirmed `/api/health` returns `{"ok":true}`.
+
+- 2026-12-17 follow-up: removed the remaining `syncAsmEntry` call from course opening; the assembly script is no longer loaded in this build.
