@@ -1,166 +1,101 @@
-# Self-Learning Space · Local-first AI Study Assistant
+# Self-Learning Space · Local AI Study Assistant
+
+> This repository is a derivative of [Terrence20070515/Self-study_AI_Assistant](https://github.com/Terrence20070515/Self-study_AI_Assistant). It retains the original MIT license and attribution. This version is tailored to AI, data science, and computing coursework. Per-page AI notes are in Chinese; Spanish note options and the assembly-training entry are not included.
 
 [中文](README.md) | **English**
 
-A fully **local-first** study workspace: organize your PDF/Word course materials by course, then ask questions answered **strictly from your own materials** — with page-level citations, and an explicit "not found" instead of a guess. Also includes in-reader annotation, per-page AI notes, and quiz generation.
-
-> Built as a personal "second brain". All data stays on your machine (SQLite + files); the network is only used for LLM API calls.
-
-## The problem it solves
-
-A real scenario: your course slides are **English PDFs**, but you think and ask in **Chinese**. General AI assistants will:
-
-- Not know what your course actually covers
-- Give answers with no traceable source
-- Answer "what does this slide say" from training data rather than your material
-
-The core promise here: **answers must come from your materials, and each citation jumps to the exact page.**
+Organize PDF and Word course materials, ask questions grounded in your own sources, and track revision. Answers cite source pages and explicitly say when the materials do not contain enough information. Materials and study records stay local by default; network access is used when calling an LLM or when optional web search is enabled.
 
 ## Features
 
 | Module | Description |
 |---|---|
-| **Course & material management** | Organized by course code; PDF + docx; batch import (incl. zip); tags (lecture / exercise / past paper…); recycle bin with restore; export a single file or a zipped batch |
-| **RAG Q&A** | Hybrid retrieval (dense + lexical) with Chinese→English term mapping; answers carry `[n]` citations that jump to the PDF page; **refuses to answer** when the material is insufficient. Handles "summarise L01" style requests that name a specific deck |
-| **Per-page AI notes** | Auto-generated key points for every page, manually editable; available in **Chinese / English / Spanish**, each stored separately |
-| **PDF reader** | Pen & highlighter, free-form text boxes on the page, outline/bookmark navigation, per-material notes |
-| **Practice loop** | Instant grading on selection (decided server-side); a question stays "wrong" until answered correctly, then drops out; a wrong answer offers "let the AI explain this point", carrying the question back into chat |
-| **Coverage tracking** | Materials are split into knowledge units and each one records whether it has been quizzed; daily practice and "full coverage" both advance the number, accumulating across sessions |
-| **Study aids** | Handbook, assessment weighting, weighted GPA calculator, to-do list |
+| Courses and materials | Organize PDF / DOCX / DOC by course; batch import including ZIP, tags, recycle bin, and single or bulk export |
+| Material-grounded Q&A | Hybrid vector and lexical retrieval, page citations, and refusal when sources are insufficient. Optional web search labels web results as `[Wn]` |
+| Per-page AI notes | Generate and edit Chinese summaries and exam points; retain foreign terms with Chinese explanations |
+| Reading and annotation | PDF ink, highlights, text boxes, bookmarks, and notes; Word comments anchor to paragraphs |
+| Practice and wrong answers | Generate course-based quizzes with multiple-choice and short-answer questions; review wrong answers across courses |
+| Material search | Search filenames and document text with lexical and semantic retrieval; results include source, page, and context |
+| Knowledge organization | Cheat sheets, knowledge maps, and cumulative coverage tracking linked to source material |
+| SQL practice | Multiple-choice questions and SQL fill-in-the-blanks with local grading |
+| Study tools | Pomodoro timer, to-dos, assessment weights, and weighted GPA calculation |
 
 ## Screenshots
 
-**Answers always cite a page — click to jump to it:**
+**Source-cited Q&A:**
 
 ![RAG answer](docs/screenshots/rag-answer.png)
 
-**Practice loop: instant grading; a wrong answer can send you back to the material via "let the AI explain this point":**
+**Practice loop:**
 
 ![Practice loop](docs/screenshots/practice-closed-loop.png)
 
-**Per-page notes in Chinese / English / Spanish, stored independently:**
+**Chinese per-page notes:**
 
-![Multilingual notes](docs/screenshots/notes-multilingual.png)
+![Per-page notes](docs/screenshots/notes-multilingual.png)
 
-**Coverage: turns "how much of this course have I revised" into a number:**
+**Coverage tracking:**
 
 ![Coverage](docs/screenshots/coverage.png)
 
 ## Quick start
 
+Requires Python 3.10+. Desktop mode uses the system WebView (built in on macOS, WebView2 on Windows, `webkit2gtk` on Linux).
+
 ```bash
-git clone git@github.com:Terrence20070515/Self-study_AI_Assistant.git
+git clone https://github.com/QuuuuuuuuuX/Self-study_AI_Assistant.git
 cd Self-study_AI_Assistant
-
-python3 -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
+python3 -m venv .venv
+source .venv/bin/activate       # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-
-# Configure your API key (either way)
-cp .env.example .env            # 1) put it in .env
-export DEEPSEEK_API_KEY=sk-xxx  #    or export the env var
-# 2) or fill it in via the in-app "Settings" panel (stored in local data/config.json)
-
-python launcher.py              # desktop window (pywebview)
+cp .env.example .env            # Add DEEPSEEK_API_KEY
+python launcher.py              # Desktop window
 # or
-bash start.sh                   # browser mode (Windows: start.bat)
+bash start.sh                   # Browser mode; use start.bat on Windows
 ```
 
-The embedding model (~250 MB) downloads on first launch and runs locally via ONNX — offline afterwards.
+You can also enter the API key in app settings; it is stored locally in `data/config.json`. The embedding model downloads on first launch and runs locally afterward.
 
-> Requires Python 3.10+. Desktop mode uses the system WebView (WebView2 on Windows, built-in on macOS, `webkit2gtk` on Linux).
+### Local model on macOS
 
-## Technical design
+If the ONNX model is already in `data/models/multilingual-minilm/`, the app uses it to avoid another download. Set `STUDY_EMBED_MODEL_DIR` to use another model directory. The `~/Applications/自主学习.app` launcher is specific to one local installation; others can run `python launcher.py` directly.
 
-### RAG pipeline
+## Technical overview
 
-```
-parse (PDF/docx) → chunk (600 chars, 100 overlap) → embed (384-d multilingual)
-                 → hybrid retrieval (dense 0.72 + lexical 0.28) → threshold → DeepSeek (with [n] citations)
-```
-
-**Two anti-hallucination measures**:
-- Strict mode's system prompt says: *answer only from the provided excerpts, never use outside knowledge*
-- When retrieval scores fall below the threshold, it returns "no sufficiently relevant content found" — **giving the model no chance to make things up**
-
-### Three decisions worth explaining
-
-**1. Embedding model: switched from Chinese-only to multilingual**
-
-The initial choice was `BAAI/bge-small-zh-v1.5` (Chinese-only). But the corpus is mostly English while questions are in Chinese, and cross-lingual retrieval degraded badly:
-
-| Query | Chinese-only | Multilingual |
-|---|---|---|
-| "什么是外键" (zh) | 0.464 (barely) | **0.530** |
-| "外键的作用" (zh) | 0.469 | **0.508** |
-| "How to create a table?" (en) | 0.794 | **0.826** |
-
-**Same meaning, same corpus — just asking in Chinese drops the score by ~30%.**
-
-**Takeaway**: when the material language differs from the query language, you need a multilingual model. Switching also requires **re-embedding everything** (dimensions change 512 → 384, and vectors of different sizes can't form a matrix).
-
-**2. Why hybrid retrieval instead of pure dense**
-
-Dense vectors are insensitive to exact terms — for `3NF`, `FOREIGN KEY`, `B+ tree`, pure dense retrieval often returns semantically-similar-but-wrong passages. So a lexical overlap score is blended in:
-
-```python
-final = dense_similarity × 0.72 + lexical_overlap × 0.28
+```text
+PDF / Word → parse text → chunk → multilingual embeddings + lexical search
+           → relevance filtering → LLM answer with source citations
 ```
 
-For Chinese queries, a small **zh→en term map** expands terms (外键 → *foreign key*) so the lexical signal still works cross-lingually.
+- FastAPI backend; SQLite stores courses, material indexes, and study records.
+- Native JavaScript frontend, with pywebview for the desktop window.
+- Embeddings run locally. Q&A uses the configured LLM API.
+- Web search is optional and presents web summaries as separate sources.
 
-**3. Text selection: deleted my own implementation, handed it back to the browser**
+## Data and privacy
 
-This took three attempts:
-
-1. "Can't select anything" → assumed WebView incompatibility → **real cause was a wrong coordinate matrix in the text layer**
-2. "Selection is inaccurate" → assumed the scoring thresholds were bad → **real cause: I had built block-level selection, which can never match native character-level precision**
-3. **Subtracted instead of adding**: deleted ~100 lines of my own code, stopped intercepting events — **worked immediately**
-
-**Lesson**: ask *"does the browser already support this natively?"* before writing code. I was rebuilding a worse wheel and blocking the native one with `preventDefault()`.
-
-### Project layout
-
-```
-backend/
-  core.py        RAG pipeline: parse → chunk → embed → retrieve → generate
-  store.py       SQLite data layer
-  routers/       HTTP API split by domain
-frontend/        Framework-free multi-module vanilla JS
-data/            Runtime data (materials, DB, config) — gitignored
-launcher.py      pywebview desktop shell
-```
+- Course files, the database, notes, chat history, and configuration live in `data/`, which is gitignored.
+- Keep API keys in `.env` or app settings; do not commit secrets.
+- Course materials are not uploaded by default. LLM requests and optional web search use the network.
 
 ## Known limitations
 
-- **Scanned/image-only PDFs are not supported** — OCR would be required
-- Chunking is fixed-size sliding window; may cut sentences (no semantic boundary detection)
-- No reranking stage — `top_k` takes the top N directly
-- Answer quality depends on retrieval hit rate and the configured model
-- **Assembly training only opens for course codes `CSI101` / `CPT101`.** The question bank
-  is hard-coded in `backend/asm_tasks.py` + `backend/asm_extra.py` (17 fill-in-the-blank
-  tasks, 73 blanks) and graded by exact string comparison — no API key, no materials,
-  no network needed. The whitelist lives in two places and both must be edited together:
-  `ASM_COURSE_CODES` in `backend/routers/asm.py` and `ASM_CODES` in
-  `frontend/views-asm.js`. Outside the whitelist the entry button is hidden entirely
-  (the API returns `{"supported": false, "tasks": []}`), so other courses will not see
-  the feature at all. The bank targets the CSI101 syllabus (MSVC inline `_asm`, 32-bit
-  x86, instruction set limited to Lab01–04); other architectures need their own tasks
-  written in the same structure.
+- Scanned or image-only PDFs need OCR first.
+- Word documents do not have fixed pagination. Paragraph comments work; page-level drawing and page images require converting the document to PDF.
+- Retrieval quality depends on document parsing, term mapping, and the configured model.
+- The included SQL question bank targets specific course material and may need adapting for other courses.
 
-## Data & privacy
+## Project layout
 
-- All data (materials, DB, notes, chat history) lives **only in the local `data/` directory**; copying it is a complete backup
-- API key via `.env` env var or the in-app settings — never hardcoded
-- Fully offline except for LLM API calls (the embedding model runs locally)
-
-## Platform support
-
-| | Status |
-|---|---|
-| macOS | ✓ primary development platform |
-| Windows | ✓ `start.bat` for browser mode; desktop mode needs WebView2 (preinstalled on Win11) |
-| Linux | ✓ requires `webkit2gtk` for desktop mode |
+```text
+backend/       FastAPI, RAG pipeline, SQLite layer, and API routes
+frontend/      Native JavaScript UI
+docs/          Documentation and screenshots
+tools/         Import, conversion, and local helper tools
+data/          Runtime files (gitignored)
+launcher.py    pywebview desktop launcher
+```
 
 ## License
 
-MIT
+MIT. See [ATTRIBUTION.md](ATTRIBUTION.md) for upstream authorship and derivative-project details.
