@@ -329,7 +329,7 @@ function buildMaterialRow(m, opts = {}) {
       ${checkCtl}
       ${tagSel}
       <div class="m-main">
-        <span class="m-name" title="${esc(m.orig_name)}">${esc(m.orig_name)}</span>
+        <span class="m-name m-name-link" role="button" tabindex="0" title="点击打开：${esc(m.orig_name)}">${esc(m.orig_name)}</span>
         ${sumLine}
       </div>
       ${showCourse ? `<span class="badge">${esc(m.course_code)}</span>` : ""}
@@ -337,9 +337,13 @@ function buildMaterialRow(m, opts = {}) {
       ${notesBadge}
       ${statusBadge}
       ${adoptBtn}
-      <button class="btn btn-outline btn-sm btn-read">打开</button>
       ${withImmersive && m.ext === "pdf" ? `<button class="btn btn-ghost btn-sm btn-imm">注释</button>` : ""}`;
-  row.querySelector(".btn-read").onclick = guard("打开", () => openViewer(m.id, 0, m.orig_name, m.ext));
+  // 点击文件名即可打开对应文件（不再单独放「打开」按钮）
+  const nameLink = row.querySelector(".m-name-link");
+  nameLink.onclick = guard("打开", () => openViewer(m.id, 0, m.orig_name, m.ext));
+  nameLink.onkeydown = (e) => {
+    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); nameLink.click(); }
+  };
   const adoptEl = row.querySelector(".btn-adopt");
   if (adoptEl) adoptEl.onclick = guard("归入课程", async () => {
     const r = await api(`/api/materials/${m.id}/adopt-course`, { method: "POST" });
@@ -1036,11 +1040,21 @@ function pollNotesUntilDone(mid) {
   _notePollTimer = setInterval(async () => {
     try {
       const st = await api(`/api/materials/${mid}/notes`);
-      renderMaterials();
+      // 把最新注释数写回缓存，徽标不必刷新页面就能更新
+      const count = (st.notes || []).length;
+      for (const m of materialState.list) {
+        if (m.id === mid) m.notes_count = count;
+      }
+      const lib = $("library-view");
+      const courseView = $("course-view");
+      if (lib && !lib.classList.contains("hidden")) renderLibrary();
+      else if (courseView && !courseView.classList.contains("hidden")
+               && materialState.list.some(m => m.id === mid)) renderMaterials();
       if (!st.status || !st.status.running) {
         clearInterval(_notePollTimer);
         _notePollTimer = null;
         toast("注释生成完成");
+        await refreshCurrentMaterialList();
       }
     } catch (e) {
       clearInterval(_notePollTimer);

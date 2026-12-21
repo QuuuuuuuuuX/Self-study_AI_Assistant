@@ -182,7 +182,8 @@ def api_note_generate_one(mid: str, page: int, lang: str = "zh"):
     if not note:
         raise HTTPException(502, "模型没有返回这一页的内容，可稍后重试")
     store.upsert_note(mid, page, note, edited=0, lang=lang)
-    return {"ok": True, "page": page, "note": note, "lang": lang}
+    # 与 GET /notes 的行结构保持一致，前端拿到即可直接渲染（否则要刷新重进才看得到）
+    return {"ok": True, "page": page, "note": {"page": page, "content": note, "edited": 0}, "lang": lang}
 
 
 @router.get("/api/materials/{mid}/notes")

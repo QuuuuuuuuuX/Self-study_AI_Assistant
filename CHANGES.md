@@ -72,3 +72,17 @@ and `GET /notes` listed page 3 immediately, no reload.
 - 2026-12-17 follow-up: removed the deleted `asm` screen from the frontend view registry; restarted the app and confirmed `/api/health` returns `{"ok":true}`.
 
 - 2026-12-17 follow-up: removed the remaining `syncAsmEntry` call from course opening; the assembly script is no longer loaded in this build.
+
+## 2026-12-21 (notes visible immediately + list/viewer UI tweaks)
+- Restored the two note-refresh fixes lost in the 2026-12-17 upstream sync:
+  - `POST /api/materials/{mid}/notes/{page}/generate` now returns a row
+    `{page, content, edited}` instead of a bare string; the immersive reader also
+    accepts the old string shape, so a freshly generated page note renders at once
+    (no exit + reopen / refresh needed).
+  - The list-page batch poll now writes the fresh `notes_count` back into cached
+    materials and repaints course/library lists, so the `已注释 N 页` badge updates live.
+- Viewer toolbars (`.imm-top` and `.pv-toolbar`) now put the interactive controls
+  first, at the top-left, with the document title after them.
+- Material rows no longer show an `打开` button; clicking the file name opens it
+  (also keyboard-accessible with Enter/Space).
+- Bumped frontend asset cache-bust versions to `20261221a`.

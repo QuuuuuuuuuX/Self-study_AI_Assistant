@@ -22,8 +22,13 @@ if [ -f /tmp/study-assistant.pid ]; then
   fi
 fi
 
-setsid nohup .venv/bin/python -m uvicorn backend.app:app \
-  --host 127.0.0.1 --port "$PORT" --log-level warning > "$LOG" 2>&1 &
+if command -v setsid >/dev/null 2>&1; then
+  setsid nohup .venv/bin/python -m uvicorn backend.app:app \
+    --host 127.0.0.1 --port "$PORT" --log-level warning > "$LOG" 2>&1 &
+else
+  nohup .venv/bin/python -m uvicorn backend.app:app \
+    --host 127.0.0.1 --port "$PORT" --log-level warning > "$LOG" 2>&1 &
+fi
 echo $! > /tmp/study-assistant.pid
 
 # Cold start needs ~12 s (imports + model); allow 60 s.

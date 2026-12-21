@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Self-Learning Space</title>
-<link rel="stylesheet" href="main.css?v=20261129S">
+<link rel="stylesheet" href="main.css?v=20261221a">
 </head>
 <body>
 <div class="layout">
@@ -690,7 +690,6 @@
 <!-- PDF 阅读器（全屏覆盖层） -->
 <div id="pdf-viewer" class="pdf-viewer hidden">
   <div class="pv-toolbar">
-    <span id="pv-title" class="pv-title"></span>
     <div class="pv-controls">
       <button class="btn btn-ghost btn-sm" id="pv-prev">‹</button>
       <input id="pv-page-input" class="input input-sm pv-page-input" type="number" min="1" value="1">
@@ -705,6 +704,7 @@
       <span class="pv-sep"></span>
       <button class="btn btn-ghost btn-sm" id="pv-close">关闭</button>
     </div>
+    <span id="pv-title" class="pv-title"></span>
   </div>
   <div class="pv-body">
     <aside id="pv-toc-col" class="pv-toc-col">
@@ -760,8 +760,6 @@
   <!-- 沉浸模式（上课专用） -->
   <div id="immersive" class="immersive hidden">
     <div class="imm-top">
-      <span id="imm-title" class="pv-title"></span>
-      <span id="imm-progress" class="muted" style="font-size:12px"></span>
       <button id="imm-back-chat" class="btn btn-outline btn-sm hidden"
               title="回到刚才那条问答（从引用跳过来时才出现）">← 回到对话</button>
       <button id="imm-toggle-toc" class="btn btn-ghost btn-sm" title="显示 / 隐藏左侧目录栏">目录</button>
@@ -777,6 +775,9 @@
         <button id="imm-fit" class="btn btn-ghost btn-sm" title="适应窗口宽度">适应宽度</button>
         <button id="imm-close" class="btn btn-ghost btn-sm">关闭</button>
       </span>
+
+      <span id="imm-title" class="pv-title"></span>
+      <span id="imm-progress" class="muted" style="font-size:12px"></span>
     </div>
     <div class="imm-body">
       <aside class="imm-toc" id="imm-toc-col">
@@ -860,16 +861,16 @@
     }, 3000);
   });
 </script>
-<script src="core.js?v=20261129S"></script>
-  <script src="views-home.js?v=20261129S"></script>
-  <script src="views-course.js?v=20261129S"></script>
-  <script src="views-quiz.js?v=20261129S"></script>
-  <script src="views-quizpage.js?v=20261129S"></script>
-  <script src="views-wrong.js?v=20261129S"></script>
-  <script src="views-map.js?v=20261129S"></script>
-  <script src="views-sqltrain.js?v=20261129S"></script>
-  <script src="views-cheat.js?v=20261129S"></script>
-  <script src="views-tools.js?v=20261208b"></script>
-  <script src="main.js?v=20261129S"></script>
+<script src="core.js?v=20261221a"></script>
+  <script src="views-home.js?v=20261221a"></script>
+  <script src="views-course.js?v=20261221a"></script>
+  <script src="views-quiz.js?v=20261221a"></script>
+  <script src="views-quizpage.js?v=20261221a"></script>
+  <script src="views-wrong.js?v=20261221a"></script>
+  <script src="views-map.js?v=20261221a"></script>
+  <script src="views-sqltrain.js?v=20261221a"></script>
+  <script src="views-cheat.js?v=20261221a"></script>
+  <script src="views-tools.js?v=20261221a"></script>
+  <script src="main.js?v=20261221a"></script>
 </body>
 </html>

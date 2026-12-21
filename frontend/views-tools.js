@@ -511,7 +511,12 @@ $("#imm-note-gen").onclick = guard("生成本页注释", async () => {
   toast(`正在生成第 ${page} 页的${langLabel}注释…`);
   try {
     const r = await api(`/api/materials/${imm.mid}/notes/${page}/generate?lang=${imm.lang}`, { method: "POST" });
-    imm.notes[page] = r.note;
+    // 后端返回 {page, content, edited}；兼容旧版的裸字符串，生成后立即显示，无需退出重进
+    imm.notes[page] = (r.note && typeof r.note === "object") ? r.note : { page, content: r.note, edited: 0 };
+    // 同步刷新列表里的「已注释 N 页」
+    for (const m of materialState.list) {
+      if (m.id === imm.mid) m.notes_count = Object.keys(imm.notes).length;
+    }
     renderImmNote();
     toast(`第 ${page} 页${langLabel}注释已生成`);
   } catch (e) {
